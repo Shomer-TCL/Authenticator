@@ -1,0 +1,14 @@
+Authenticator (com.shomer.authenticator)
+
+This is a modified version of totp_app by flipphoneguy
+(https://github.com/flipphoneguy/totp_app), licensed under the GNU General
+Public License v3.0 (see LICENSE). Modified by Shomer in 2026: Java package
+and application id renamed from com.flipphoneguy.totp to
+com.shomer.authenticator, README rewritten.
+
+Third-party material
+--------------------
+ZXing core 3.5.3 (https://github.com/zxing/zxing)
+Copyright ZXing authors. Licensed under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0). Not stored in this repository;
+build.sh downloads it from Maven Central and it is bundled into the APK.

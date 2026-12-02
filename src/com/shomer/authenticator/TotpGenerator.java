@@ -1,4 +1,4 @@
-package com.flipphoneguy.totp;
+package com.shomer.authenticator;
 
 import java.nio.ByteBuffer;
 import javax.crypto.Mac;

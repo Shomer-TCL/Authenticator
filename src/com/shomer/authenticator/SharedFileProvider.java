@@ -1,4 +1,4 @@
-package com.flipphoneguy.totp;
+package com.shomer.authenticator;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -18,10 +18,10 @@ import java.io.FileNotFoundException;
 /**
  * Minimal FileProvider replacement so we don't have to bundle androidx.core.
  * Serves files under getExternalFilesDir(...) and getCacheDir() via content://
- * URIs of the form: content://com.flipphoneguy.totp.files/&lt;tag&gt;/&lt;path&gt;
+ * URIs of the form: content://com.shomer.authenticator.files/&lt;tag&gt;/&lt;path&gt;
  */
 public class SharedFileProvider extends ContentProvider {
-    public static final String AUTHORITY = "com.flipphoneguy.totp.files";
+    public static final String AUTHORITY = "com.shomer.authenticator.files";
 
     private static final int CODE_EXT = 1;
     private static final int CODE_CACHE = 2;

@@ -1,4 +1,4 @@
-package com.flipphoneguy.totp;
+package com.shomer.authenticator;
 
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;

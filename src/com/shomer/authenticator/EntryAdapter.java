@@ -1,4 +1,4 @@
-package com.flipphoneguy.totp;
+package com.shomer.authenticator;
 
 import android.content.Context;
 import android.view.LayoutInflater;

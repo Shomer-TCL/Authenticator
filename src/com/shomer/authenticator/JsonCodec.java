@@ -1,4 +1,4 @@
-package com.flipphoneguy.totp;
+package com.shomer.authenticator;
 
 import org.json.JSONArray;
 import org.json.JSONObject;

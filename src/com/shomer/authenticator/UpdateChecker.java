@@ -1,4 +1,4 @@
-package com.flipphoneguy.totp;
+package com.shomer.authenticator;
 
 import android.app.AlertDialog;
 import android.app.DownloadManager;
