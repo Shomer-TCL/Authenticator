@@ -9,6 +9,8 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
+import android.widget.ScrollView;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.View;
@@ -19,6 +21,8 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.InputStream;
 import java.util.List;
+
+import com.shomer.authenticator.dpad.Dpad;
 
 public class AddActivity extends Activity {
 
@@ -208,4 +212,10 @@ public class AddActivity extends Activity {
         }
     }
 
+    // Up/Down step the page: next item if it is close, else a fixed scroll.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
 }

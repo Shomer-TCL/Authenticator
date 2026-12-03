@@ -6,6 +6,8 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.KeyEvent;
+import android.widget.ScrollView;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
@@ -15,6 +17,8 @@ import android.widget.Toast;
 
 import java.io.OutputStream;
 import java.util.List;
+
+import com.shomer.authenticator.dpad.Dpad;
 
 public class SettingsActivity extends Activity {
 
@@ -258,4 +262,10 @@ public class SettingsActivity extends Activity {
             .show();
     }
 
+    // Up/Down step the page: next item if it is close, else a fixed scroll.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
 }

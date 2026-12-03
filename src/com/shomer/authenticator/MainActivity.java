@@ -8,10 +8,15 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ListView;
 import android.widget.Toast;
+
+import com.shomer.authenticator.dpad.Dpad;
+import com.shomer.authenticator.dpad.OkHold;
+import com.shomer.authenticator.dpad.RowHighlight;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +31,8 @@ public class MainActivity extends Activity {
 
     private final List<TotpEntry> entries = new ArrayList<>();
     private EntryAdapter adapter;
+    private final RowHighlight highlight = new RowHighlight();
+    private final OkHold okHold = new OkHold();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -45,8 +52,23 @@ public class MainActivity extends Activity {
         emptyState = findViewById(R.id.empty_state);
         btnRemove  = findViewById(R.id.btn_remove);
 
-        adapter = new EntryAdapter(this, entries);
+        adapter = new EntryAdapter(this, entries, highlight);
         listView.setAdapter(adapter);
+        highlight.attach(listView);
+        // OK opens the code on release; holding OK copies it straight away.
+        listView.setOnKeyListener(new View.OnKeyListener() {
+            @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
+                return okHold.onKey(event,
+                    new Runnable() { @Override public void run() {
+                        TotpEntry e = selectedEntry();
+                        if (e != null) showCodeDialog(e);
+                    } },
+                    new Runnable() { @Override public void run() {
+                        TotpEntry e = selectedEntry();
+                        if (e != null) copyCode(e);
+                    } });
+            }
+        });
 
         findViewById(R.id.btn_about).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -79,6 +101,25 @@ public class MainActivity extends Activity {
 
         // Handle otpauth:// intents from QR scanners
         handleViewIntent(getIntent());
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Dpad.stepList(listView, event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+
+    private TotpEntry selectedEntry() {
+        int pos = listView.getSelectedItemPosition();
+        return pos >= 0 && pos < entries.size() ? entries.get(pos) : null;
+    }
+
+    private void copyCode(TotpEntry e) {
+        String c = TotpGenerator.code(e.seed);
+        android.content.ClipboardManager cm =
+            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("totp", c));
+        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
     }
 
     @Override
@@ -171,11 +212,7 @@ public class MainActivity extends Activity {
                 "\nExpires in: " + TotpGenerator.secondsRemaining() + "s")
             .setPositiveButton("Copy", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
-                    String c = TotpGenerator.code(e.seed);
-                    android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("totp", c));
-                    Toast.makeText(MainActivity.this, "Copied", Toast.LENGTH_SHORT).show();
+                    copyCode(e);
                 }
             })
             .setNegativeButton("Close", null)

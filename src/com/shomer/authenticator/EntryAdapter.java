@@ -7,12 +7,17 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.TextView;
 
+import com.shomer.authenticator.dpad.RowHighlight;
+
 import java.util.List;
 
 public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
-    public EntryAdapter(Context ctx, List<TotpEntry> entries) {
+    private final RowHighlight highlight;
+
+    public EntryAdapter(Context ctx, List<TotpEntry> entries, RowHighlight highlight) {
         super(ctx, 0, entries);
+        this.highlight = highlight;
     }
 
     @Override
@@ -31,6 +36,9 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
             h = (ViewHolder) convertView.getTag();
         }
 
+        // The current row paints itself (row_bg / row_text react to "activated").
+        convertView.setActivated(highlight.isSelected(position));
+
         TotpEntry e = getItem(position);
         if (e == null) return convertView;
 
@@ -46,9 +54,9 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         int rem = TotpGenerator.secondsRemaining();
         h.seconds.setText(String.valueOf(rem));
         if (rem <= 5) {
-            h.seconds.setTextColor(getContext().getColor(R.color.warn));
+            h.seconds.setTextColor(getContext().getColorStateList(R.color.row_warn));
         } else {
-            h.seconds.setTextColor(getContext().getColor(R.color.text_primary));
+            h.seconds.setTextColor(getContext().getColorStateList(R.color.row_text));
         }
 
         return convertView;

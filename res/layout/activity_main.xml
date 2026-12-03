@@ -98,8 +98,7 @@
         android:layout_weight="1"
         android:divider="@color/divider"
         android:dividerHeight="1dp"
-        android:listSelector="@drawable/item_bg"
-        android:drawSelectorOnTop="true"
+        android:listSelector="@android:color/transparent"
         android:scrollbarStyle="outsideOverlay"
         android:focusable="true" />
 

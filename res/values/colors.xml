@@ -21,6 +21,8 @@
     <color name="item_focused_bg">#DCE1F7</color>
     <color name="item_pressed_bg">#C5CAF0</color>
     <color name="item_focused_border">#3F51B5</color>
+    <color name="row_selected_bg">#283593</color>
+    <color name="row_selected_warn">#FF8A80</color>
 
     <color name="divider">#E0E3F0</color>
     <color name="card_border">#DDE0EE</color>
