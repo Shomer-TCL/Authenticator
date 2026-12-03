@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Row background: solid dark accent on the current (activated) row. -->
+<!-- Row background: lighter fill + 2dp blue outline on the current (activated) row. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_activated="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/row_selected_bg" />
+            <corners android:radius="10dp" />
+            <stroke android:width="2dp" android:color="@color/item_focused_border" />
         </shape>
     </item>
     <item>
