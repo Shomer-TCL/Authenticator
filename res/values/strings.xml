@@ -9,7 +9,7 @@
     <string name="set_password_title">Set password</string>
 
     <string name="empty_title">No accounts yet</string>
-    <string name="empty_sub">Tap “Add” to set up your first 2FA account.</string>
+    <string name="empty_sub">Press Add to set up your first 2FA account.</string>
 
     <string name="btn_add">Add</string>
     <string name="btn_remove">Remove</string>
@@ -54,4 +54,17 @@
     <string name="info_github_url">https://github.com/flipphoneguy</string>
     <string name="info_repo_url">https://github.com/flipphoneguy/totp_app</string>
     <string name="info_author">by flipphoneguy</string>
+
+    <!-- Soft-key bar labels -->
+    <string name="soft_add">Add</string>
+    <string name="soft_open">Open</string>
+    <string name="soft_options">Options</string>
+    <string name="soft_back">Back</string>
+    <string name="soft_select">Select</string>
+    <string name="soft_save">Save</string>
+    <string name="soft_exit">Exit</string>
+    <string name="soft_unlock">Unlock</string>
+    <string name="soft_set">Set</string>
+    <string name="opt_copy_code">Copy code</string>
+    <string name="options_title">Options</string>
 </resources>

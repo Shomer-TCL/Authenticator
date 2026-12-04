@@ -52,7 +52,7 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         h.code.setText(c);
 
         int rem = TotpGenerator.secondsRemaining();
-        h.seconds.setText(String.valueOf(rem));
+        h.seconds.setRemaining(rem, 30);
         if (rem <= 5) {
             h.seconds.setTextColor(getContext().getColorStateList(R.color.row_warn));
         } else {
@@ -66,6 +66,6 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         TextView avatar;
         TextView name;
         TextView code;
-        TextView seconds;
+        CountdownRing seconds;
     }
 }

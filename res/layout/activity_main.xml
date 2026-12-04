@@ -7,52 +7,19 @@
     android:background="@color/bg_page">
 
     <!-- Header -->
-    <LinearLayout
+    <TextView
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="30dp"
         android:background="@color/bg_header"
         android:gravity="center_vertical"
-        android:paddingStart="18dp"
-        android:paddingEnd="4dp"
-        android:orientation="horizontal"
-        android:elevation="4dp">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/app_name"
-            android:textColor="@color/text_on_primary"
-            android:textSize="19sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.02" />
-
-        <Button
-            android:id="@+id/btn_about"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@android:color/transparent"
-            android:text="ⓘ"
-            android:textColor="@color/text_on_primary"
-            android:textSize="20sp"
-            android:focusable="true"
-            android:contentDescription="@string/btn_about"
-            android:nextFocusRight="@+id/btn_settings"
-            android:nextFocusDown="@+id/btn_add" />
-
-        <Button
-            android:id="@+id/btn_settings"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@android:color/transparent"
-            android:text="⚙"
-            android:textColor="@color/text_on_primary"
-            android:textSize="20sp"
-            android:focusable="true"
-            android:contentDescription="@string/btn_settings"
-            android:nextFocusLeft="@+id/btn_about"
-            android:nextFocusDown="@+id/btn_add" />
-    </LinearLayout>
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:text="@string/app_name"
+        android:textColor="@color/text_on_primary"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:singleLine="true"
+        android:focusable="false" />
 
     <!-- Empty state -->
     <LinearLayout
@@ -62,15 +29,15 @@
         android:layout_weight="1"
         android:orientation="vertical"
         android:gravity="center"
-        android:padding="32dp"
+        android:padding="16dp"
         android:visibility="gone">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="🔐"
-            android:textSize="56sp"
-            android:layout_marginBottom="12dp" />
+            android:textSize="40sp"
+            android:layout_marginBottom="8dp" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -102,40 +69,8 @@
         android:scrollbarStyle="outsideOverlay"
         android:focusable="true" />
 
-    <!-- Divider -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/divider" />
+    <include layout="@layout/softkey_bar" />
 
-    <!-- Bottom action bar -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/bg_action_bar"
-        android:orientation="horizontal"
-        android:padding="12dp">
 
-        <Button
-            android:id="@+id/btn_add"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="+ Add"
-            style="@style/BtnPrimary"
-            android:nextFocusUp="@+id/totp_list"
-            android:nextFocusRight="@+id/btn_remove" />
-
-        <Button
-            android:id="@+id/btn_remove"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="Remove"
-            style="@style/BtnOutline"
-            android:layout_marginStart="10dp"
-            android:nextFocusUp="@+id/totp_list"
-            android:nextFocusLeft="@+id/btn_add" />
-    </LinearLayout>
 
 </LinearLayout>

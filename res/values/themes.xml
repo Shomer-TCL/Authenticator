@@ -9,6 +9,23 @@
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:textColorHint">@color/text_hint</item>
+        <item name="android:alertDialogTheme">@style/ShomerDialog</item>
+    </style>
+
+    <!-- modern-1 dialogs: surface #161B22, accent labels, focused row #1E2A3C -->
+    <style name="ShomerDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@color/bg_card</item>
+        <item name="android:colorBackground">@color/bg_card</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:listSelector">@drawable/item_bg</item>
+        <item name="android:buttonBarButtonStyle">@style/ShomerDialogButton</item>
+    </style>
+
+    <style name="ShomerDialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:focusable">false</item>
     </style>
 
     <style name="BtnPrimary">

@@ -5,21 +5,21 @@
     android:layout_height="wrap_content"
     android:background="@drawable/row_bg"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingEnd="14dp"
-    android:paddingTop="12dp"
-    android:paddingBottom="12dp"
-    android:minHeight="68dp"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp"
+    android:minHeight="50dp"
     android:gravity="center_vertical">
 
     <TextView
         android:id="@+id/avatar"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:background="@drawable/avatar_bg"
         android:gravity="center"
         android:textColor="@color/text_on_primary"
-        android:textSize="16sp"
+        android:textSize="13sp"
         android:textStyle="bold"
         android:focusable="false" />
 
@@ -28,7 +28,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:orientation="vertical"
-        android:paddingStart="12dp"
+        android:paddingStart="8dp"
         android:focusable="false">
 
         <TextView
@@ -36,7 +36,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/row_text"
-            android:textSize="14sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:singleLine="true"
             android:ellipsize="end" />
@@ -46,27 +46,26 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/code_color"
-            android:textSize="22sp"
+            android:textSize="18sp"
             android:textStyle="bold"
             android:fontFamily="monospace"
-            android:letterSpacing="0.15"
-            android:layout_marginTop="2dp"
+            android:letterSpacing="0.1"
+            android:layout_marginTop="1dp"
             android:background="@drawable/code_bg"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="2dp"
-            android:paddingBottom="2dp" />
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp" />
     </LinearLayout>
 
-    <TextView
+    <com.shomer.authenticator.CountdownRing
         android:id="@+id/seconds"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
         android:gravity="center"
         android:textColor="@color/text_primary"
-        android:textSize="14sp"
+        android:textSize="12sp"
         android:textStyle="bold"
-        android:background="@drawable/ring_track"
         android:focusable="false" />
 
 </LinearLayout>

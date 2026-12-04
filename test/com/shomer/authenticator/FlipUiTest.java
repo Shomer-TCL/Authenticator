@@ -1,0 +1,163 @@
+package com.shomer.authenticator;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowLooper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.Assert.*;
+
+/** D-pad and soft-key checks for the TCL Flip 2 (240x320, no touch). */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, qualifiers = "w240dp-h320dp-mdpi")
+public class FlipUiTest {
+
+    @Before public void clear() { EntryStore.clearActivePassword(); }
+
+    private static void press(Activity a, int code) {
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        ShadowLooper.idleMainLooper();
+    }
+
+    private static void press(View decor, int code) {
+        decor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        decor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        ShadowLooper.idleMainLooper();
+    }
+
+    private static String text(Activity a, int id) {
+        return ((TextView) a.findViewById(id)).getText().toString();
+    }
+
+    private static <T extends Activity> T start(Class<T> c) {
+        T a = Robolectric.buildActivity(c).setup().get();
+        ShadowLooper.idleMainLooper();
+        return a;
+    }
+
+    /** Every view the D-pad can stop on, that the user can see. */
+    private static List<View> stops(View v, List<View> out) {
+        if (v.getVisibility() != View.VISIBLE) return out;
+        if (v.isFocusable() && v.isEnabled()) out.add(v);
+        if (v instanceof ViewGroup && !(v instanceof ListView)) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) stops(g.getChildAt(i), out);
+        }
+        return out;
+    }
+
+    private static void layout240(Activity a) {
+        View d = a.getWindow().getDecorView();
+        d.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+                  View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY));
+        d.layout(0, 0, 240, 320);
+    }
+
+    @Test public void emptyMainHasSoftBarAndNoTapWording() {
+        MainActivity a = start(MainActivity.class);
+        assertEquals("Add", text(a, R.id.soft_left));
+        assertEquals("", text(a, R.id.soft_center));
+        assertEquals("Options", text(a, R.id.soft_right));
+        String sub = a.getString(R.string.empty_sub);
+        assertFalse(sub, sub.toLowerCase().contains("tap"));
+        press(a, KeyEvent.KEYCODE_SOFT_LEFT);
+        Intent next = Shadows.shadowOf(a).getNextStartedActivity();
+        assertNotNull("left soft key opens Add", next);
+        assertEquals(AddActivity.class.getName(), next.getComponent().getClassName());
+    }
+
+    @Test public void listShowsAtLeastFourAccountsAndOnlyTheListIsAStop() throws Exception {
+        ScreensShotTest.seed(6);
+        MainActivity a = start(MainActivity.class);
+        layout240(a);
+        ListView list = a.findViewById(R.id.totp_list);
+        assertTrue("visible rows: " + list.getChildCount(), list.getChildCount() >= 4);
+        List<View> s = stops(a.getWindow().getDecorView(), new ArrayList<View>());
+        assertEquals("only the list takes D-pad focus on the main screen: " + s, 1, s.size());
+        assertSame(list, s.get(0));
+        assertEquals("Open", text(a, R.id.soft_center));
+    }
+
+    @Test public void optionsMenuOnRightSoftKeyClosesOnLeft() throws Exception {
+        ScreensShotTest.seed(3);
+        MainActivity a = start(MainActivity.class);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        AlertDialog d = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(d);
+        assertTrue(d.isShowing());
+        ListView items = d.getListView();
+        List<String> labels = new ArrayList<>();
+        for (int i = 0; i < items.getAdapter().getCount(); i++) labels.add(String.valueOf(items.getAdapter().getItem(i)));
+        assertEquals("[Copy code, Remove, Settings, About]", labels.toString());
+        for (int w : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE}) {
+            android.widget.Button b = d.getButton(w);
+            assertTrue("dialog buttons are soft-key labels, not stops",
+                    b == null || b.getVisibility() != View.VISIBLE || !b.isFocusable());
+        }
+        android.widget.Button back = d.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (back != null && back.getVisibility() == View.VISIBLE) {
+            ViewGroup bar = (ViewGroup) back.getParent();
+            assertSame("Back label sits over the left soft key", back, bar.getChildAt(0));
+        }
+        Shots.take(d.getWindow().getDecorView(), "options-dialog");
+        press(d.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_LEFT);
+        assertFalse("left soft key closes the menu", d.isShowing());
+    }
+
+    @Test public void ringArcFollowsSecondsLeft() {
+        CountdownRing r = new CountdownRing(RuntimeEnvironment.getApplication());
+        r.setRemaining(15, 30);
+        assertEquals(0.5f, r.fraction(), 0.001f);
+        r.setRemaining(30, 30);
+        assertEquals(1f, r.fraction(), 0.001f);
+        r.setRemaining(15, 30);
+        assertEquals("15", r.getText().toString());
+    }
+
+    @Test public void subScreensGoBackOnLeftSoftKeyAndHaveNoBackButtonStop() {
+        Class<?>[] cs = {AddActivity.class, SettingsActivity.class, InfoActivity.class};
+        for (Class<?> c : cs) {
+            @SuppressWarnings("unchecked")
+            Activity a = start((Class<Activity>) c);
+            assertEquals(c.getSimpleName(), "Back", text(a, R.id.soft_left));
+            View back = a.findViewById(R.id.btn_back);
+            assertTrue(c.getSimpleName(), back == null || back.getVisibility() != View.VISIBLE);
+            press(a, KeyEvent.KEYCODE_SOFT_LEFT);
+            assertTrue(c.getSimpleName() + " finishes on left soft key", a.isFinishing());
+        }
+    }
+
+    @Test public void passwordScreenSoftKeys() {
+        Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
+        i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
+        PasswordActivity a = Robolectric.buildActivity(PasswordActivity.class, i).setup().get();
+        assertEquals("Back", text(a, R.id.soft_left));
+        assertEquals("Save", text(a, R.id.soft_center));
+        // OK with empty fields shows an error rather than saving
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(a.isFinishing());
+        assertTrue(text(a, R.id.error_text).length() > 0);
+        press(a, KeyEvent.KEYCODE_SOFT_LEFT);
+        assertTrue(a.isFinishing());
+    }
+}

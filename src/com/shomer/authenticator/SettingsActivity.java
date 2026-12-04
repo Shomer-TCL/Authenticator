@@ -19,6 +19,7 @@ import java.io.OutputStream;
 import java.util.List;
 
 import com.shomer.authenticator.dpad.Dpad;
+import com.shomer.authenticator.dpad.SoftKeys;
 
 public class SettingsActivity extends Activity {
 
@@ -32,6 +33,7 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
         swPassword = findViewById(R.id.sw_password);
         swPassword.setChecked(EntryStore.isPasswordEnabled(this));
@@ -76,7 +78,7 @@ public class SettingsActivity extends Activity {
             startActivityForResult(i, REQ_SET_PW);
         } else {
             // Verify before disabling
-            new AlertDialog.Builder(this)
+            SoftKeys.wire(new AlertDialog.Builder(this)
                 .setTitle("Disable password?")
                 .setMessage("Accounts stay encrypted on disk, but the password prompt will no longer be required. Continue?")
                 .setPositiveButton("Disable", new DialogInterface.OnClickListener() {
@@ -93,7 +95,7 @@ public class SettingsActivity extends Activity {
                     }
                 })
                 .setNegativeButton(R.string.btn_cancel, null)
-                .show();
+                .show());
         }
     }
 
@@ -119,7 +121,7 @@ public class SettingsActivity extends Activity {
 
     // ── Export plain ───────────────────────────────────────────────────────
     private void exportPlain() {
-        new AlertDialog.Builder(this)
+        SoftKeys.wire(new AlertDialog.Builder(this)
             .setTitle("Export plaintext")
             .setMessage("This will save your seeds in unencrypted JSON. " +
                 "Anyone with the file can read your codes. Continue?")
@@ -134,7 +136,7 @@ public class SettingsActivity extends Activity {
                 }
             })
             .setNegativeButton(R.string.btn_cancel, null)
-            .show();
+            .show());
     }
 
     private void doExportPlain(Uri uri) {
@@ -249,7 +251,7 @@ public class SettingsActivity extends Activity {
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         e.setPadding(pad, pad, pad, pad);
 
-        new AlertDialog.Builder(this)
+        SoftKeys.wire(new AlertDialog.Builder(this)
             .setTitle(title)
             .setView(e)
             .setPositiveButton("OK", new DialogInterface.OnClickListener() {
@@ -259,12 +261,13 @@ public class SettingsActivity extends Activity {
                 }
             })
             .setNegativeButton(R.string.btn_cancel, null)
-            .show();
+            .show());
     }
 
     // Up/Down step the page: next item if it is close, else a fixed scroll.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (SoftKeys.handle(event, new Runnable() { @Override public void run() { finish(); } }, null)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }

@@ -11,6 +11,7 @@ import android.widget.Button;
 import android.widget.TextView;
 
 import com.shomer.authenticator.dpad.Dpad;
+import com.shomer.authenticator.dpad.SoftKeys;
 
 public class InfoActivity extends Activity {
 
@@ -18,6 +19,7 @@ public class InfoActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_info);
+        SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
         ((TextView) findViewById(R.id.version_text))
             .setText("v" + UpdateChecker.currentVersion(this));
@@ -47,6 +49,7 @@ public class InfoActivity extends Activity {
     // Up/Down step the page: next item if it is close, else a fixed scroll.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (SoftKeys.handle(event, new Runnable() { @Override public void run() { finish(); } }, null)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }
