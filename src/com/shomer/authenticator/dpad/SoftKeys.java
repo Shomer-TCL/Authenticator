@@ -1,0 +1,91 @@
+package com.shomer.authenticator.dpad;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.TextView;
+
+import com.shomer.authenticator.R;
+
+/**
+ * The soft-key bar at the bottom of each screen, and the keys behind it.
+ * The left and right soft keys (and Menu) act on key release; the bar shows
+ * what each will do, so no screen needs a hint line or extra on-screen buttons.
+ */
+public final class SoftKeys {
+
+    private SoftKeys() {}
+
+    public static boolean isLeft(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_SOFT_LEFT;
+    }
+
+    public static boolean isRight(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_SOFT_RIGHT || keyCode == KeyEvent.KEYCODE_MENU;
+    }
+
+    /** Sets the three labels (0 = blank). */
+    public static void label(Activity a, int left, int center, int right) {
+        set((TextView) a.findViewById(R.id.soft_left), left);
+        set((TextView) a.findViewById(R.id.soft_center), center);
+        set((TextView) a.findViewById(R.id.soft_right), right);
+    }
+
+    private static void set(TextView v, int res) {
+        if (v == null) return;
+        if (res == 0) v.setText(""); else v.setText(res);
+    }
+
+    /**
+     * Runs left/right on the soft keys' release; their presses are claimed too
+     * so nothing else reacts. Returns true when the event was a soft key.
+     */
+    public static boolean handle(KeyEvent event, Runnable left, Runnable right) {
+        int k = event.getKeyCode();
+        Runnable r;
+        if (isLeft(k)) r = left; else if (isRight(k)) r = right; else return false;
+        if (r == null) return k != KeyEvent.KEYCODE_MENU;
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) r.run();
+        return true;
+    }
+
+    /**
+     * Lets the soft keys work an AlertDialog: left = its negative button
+     * (or close), right = its positive button. Call after show().
+     */
+    public static AlertDialog wire(final AlertDialog d) {
+        d.setOnKeyListener(new DialogInterface.OnKeyListener() {
+            @Override public boolean onKey(DialogInterface di, int keyCode, KeyEvent e) {
+                if (!isLeft(keyCode) && !isRight(keyCode)) return false;
+                if (e.getAction() != KeyEvent.ACTION_UP || e.isCanceled()) return true;
+                Button b = d.getButton(isLeft(keyCode)
+                        ? DialogInterface.BUTTON_NEGATIVE : DialogInterface.BUTTON_POSITIVE);
+                if (b != null && b.getVisibility() == View.VISIBLE && b.isEnabled()) {
+                    b.performClick();
+                } else if (isLeft(keyCode)) {
+                    d.cancel();
+                }
+                return true;
+            }
+        });
+        // The dialog's buttons stay on screen as the soft-key labels (left = negative,
+        // right = positive); they are not D-pad stops, so the list or field keeps focus.
+        for (int w : new int[] {DialogInterface.BUTTON_NEGATIVE,
+                DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEUTRAL}) {
+            Button b = d.getButton(w);
+            if (b != null) { b.setFocusable(false); b.setAllCaps(false); }
+        }
+        // Material puts the negative button on the right, beside the positive one; move it to
+        // the far left so each label sits above the soft key that fires it.
+        Button neg = d.getButton(DialogInterface.BUTTON_NEGATIVE);
+        if (neg != null && neg.getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup bar = (android.view.ViewGroup) neg.getParent();
+            bar.removeView(neg);
+            bar.addView(neg, 0);
+        }
+        return d;
+    }
+}

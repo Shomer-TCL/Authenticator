@@ -23,6 +23,7 @@ import java.io.InputStream;
 import java.util.List;
 
 import com.shomer.authenticator.dpad.Dpad;
+import com.shomer.authenticator.dpad.SoftKeys;
 
 public class AddActivity extends Activity {
 
@@ -37,6 +38,7 @@ public class AddActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_add);
+        SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
         manualForm = findViewById(R.id.manual_form);
 
@@ -47,6 +49,7 @@ public class AddActivity extends Activity {
         findViewById(R.id.card_manual).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 manualForm.setVisibility(View.VISIBLE);
+                SoftKeys.label(AddActivity.this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
                 EditText n = findViewById(R.id.edit_name);
                 n.requestFocus();
             }
@@ -147,6 +150,7 @@ public class AddActivity extends Activity {
             // Maybe the QR is just a Base32 secret — prefill manual form
             if (Base32.isValid(text)) {
                 manualForm.setVisibility(View.VISIBLE);
+                SoftKeys.label(AddActivity.this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
                 ((EditText) findViewById(R.id.edit_seed)).setText(text);
                 ((EditText) findViewById(R.id.edit_name)).requestFocus();
                 Toast.makeText(this,
@@ -215,6 +219,8 @@ public class AddActivity extends Activity {
     // Up/Down step the page: next item if it is close, else a fixed scroll.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (SoftKeys.handle(event, new Runnable() { @Override public void run() { finish(); } }, new Runnable() { @Override public void run() {
+                if (manualForm.getVisibility() == View.VISIBLE) saveManual(); } })) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }

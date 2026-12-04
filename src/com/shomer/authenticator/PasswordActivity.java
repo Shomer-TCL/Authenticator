@@ -2,6 +2,7 @@ package com.shomer.authenticator;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -9,6 +10,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+
+import com.shomer.authenticator.dpad.SoftKeys;
 
 /**
  * Modes:
@@ -24,6 +27,7 @@ public class PasswordActivity extends Activity {
     public static final int MODE_VERIFY = 2;
 
     private int mode;
+    private TextView errView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,6 +51,10 @@ public class PasswordActivity extends Activity {
             pw2.setVisibility(View.GONE);
             btn.setText(R.string.btn_unlock);
         }
+
+        errView = err;
+        SoftKeys.label(this, mode == MODE_UNLOCK ? R.string.soft_exit : R.string.soft_back,
+                mode == MODE_SET ? R.string.soft_save : R.string.soft_unlock, 0);
 
         btn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { submit(err); }
@@ -103,6 +111,18 @@ public class PasswordActivity extends Activity {
     private void showErr(TextView err, String msg) {
         err.setVisibility(View.VISIBLE);
         err.setText(msg);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (SoftKeys.handle(e, new Runnable() { public void run() { onBackPressed(); } }, null)) return true;
+        if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+                || k == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) submit(errView);
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     @Override

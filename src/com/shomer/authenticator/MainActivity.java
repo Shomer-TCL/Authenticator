@@ -10,13 +10,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
-import android.widget.Button;
 import android.widget.ListView;
 import android.widget.Toast;
 
 import com.shomer.authenticator.dpad.Dpad;
 import com.shomer.authenticator.dpad.OkHold;
 import com.shomer.authenticator.dpad.RowHighlight;
+import com.shomer.authenticator.dpad.SoftKeys;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +27,6 @@ public class MainActivity extends Activity {
 
     private ListView listView;
     private View emptyState;
-    private Button btnRemove;
 
     private final List<TotpEntry> entries = new ArrayList<>();
     private EntryAdapter adapter;
@@ -50,7 +49,6 @@ public class MainActivity extends Activity {
 
         listView   = findViewById(R.id.totp_list);
         emptyState = findViewById(R.id.empty_state);
-        btnRemove  = findViewById(R.id.btn_remove);
 
         adapter = new EntryAdapter(this, entries, highlight);
         listView.setAdapter(adapter);
@@ -70,25 +68,6 @@ public class MainActivity extends Activity {
             }
         });
 
-        findViewById(R.id.btn_about).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, InfoActivity.class));
-            }
-        });
-        findViewById(R.id.btn_settings).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
-            }
-        });
-        findViewById(R.id.btn_add).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, AddActivity.class));
-            }
-        });
-        btnRemove.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showRemoveDialog(); }
-        });
-
         listView.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
@@ -105,12 +84,58 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (SoftKeys.handle(event,
+                new Runnable() { @Override public void run() { openAdd(); } },
+                new Runnable() { @Override public void run() { showOptions(); } })) return true;
         if (Dpad.stepList(listView, event)) return true;
         return super.dispatchKeyEvent(event);
     }
 
+    void openAdd() {
+        startActivity(new Intent(this, AddActivity.class));
+    }
+
+    /** Right soft key: everything that used to be an on-screen button. */
+    void showOptions() {
+        final TotpEntry current = selectedEntry();
+        final List<String> labels = new ArrayList<>();
+        final List<Runnable> actions = new ArrayList<>();
+        if (current != null) {
+            labels.add(getString(R.string.opt_copy_code));
+            actions.add(new Runnable() { @Override public void run() { copyCode(current); } });
+        }
+        if (!entries.isEmpty()) {
+            labels.add(getString(R.string.btn_remove));
+            actions.add(new Runnable() { @Override public void run() { showRemoveDialog(); } });
+        }
+        labels.add(getString(R.string.btn_settings));
+        actions.add(new Runnable() { @Override public void run() {
+            startActivity(new Intent(MainActivity.this, SettingsActivity.class)); } });
+        labels.add(getString(R.string.btn_about));
+        actions.add(new Runnable() { @Override public void run() {
+            startActivity(new Intent(MainActivity.this, InfoActivity.class)); } });
+        AlertDialog d = new AlertDialog.Builder(this)
+            .setTitle(R.string.options_title)
+            .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface di, int which) {
+                    actions.get(which).run();
+                }
+            })
+            .setNegativeButton(R.string.soft_back, null)
+            .show();
+        SoftKeys.wire(d);
+    }
+
+    private void updateSoftBar() {
+        SoftKeys.label(this, R.string.soft_add, entries.isEmpty() ? 0 : R.string.soft_open,
+            R.string.soft_options);
+    }
+
     private TotpEntry selectedEntry() {
         int pos = listView.getSelectedItemPosition();
+        // No highlighted row yet (just opened, or touch mode): the list is the only stop,
+        // so take the top visible row rather than hiding Copy code.
+        if (pos < 0 && !entries.isEmpty()) pos = Math.max(0, listView.getFirstVisiblePosition());
         return pos >= 0 && pos < entries.size() ? entries.get(pos) : null;
     }
 
@@ -190,7 +215,8 @@ public class MainActivity extends Activity {
         boolean empty = entries.isEmpty();
         listView.setVisibility(empty ? View.GONE : View.VISIBLE);
         emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
-        btnRemove.setEnabled(!empty);
+        updateSoftBar();
+        if (!empty && !listView.hasFocus()) listView.requestFocus();
     }
 
     private void saveAndRefresh() {
@@ -206,7 +232,7 @@ public class MainActivity extends Activity {
     private void showCodeDialog(final TotpEntry e) {
         String code = TotpGenerator.code(e.seed);
         if (code.length() == 6) code = code.substring(0, 3) + " " + code.substring(3);
-        new AlertDialog.Builder(this)
+        AlertDialog d = new AlertDialog.Builder(this)
             .setTitle(e.name)
             .setMessage("Code: " + code +
                 "\nExpires in: " + TotpGenerator.secondsRemaining() + "s")
@@ -217,6 +243,7 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton("Close", null)
             .show();
+        SoftKeys.wire(d);
     }
 
     private void showRemoveDialog() {
@@ -225,7 +252,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < entries.size(); i++) names[i] = entries.get(i).name;
         final boolean[] checked = new boolean[entries.size()];
 
-        new AlertDialog.Builder(this)
+        AlertDialog d = new AlertDialog.Builder(this)
             .setTitle(R.string.btn_remove)
             .setMultiChoiceItems(names, checked,
                 new DialogInterface.OnMultiChoiceClickListener() {
@@ -246,5 +273,6 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton(R.string.btn_cancel, null)
             .show();
+        SoftKeys.wire(d);
     }
 }
