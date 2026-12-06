@@ -22,7 +22,7 @@ public class InfoActivity extends Activity {
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
         ((TextView) findViewById(R.id.version_text))
-            .setText("v" + UpdateChecker.currentVersion(this));
+            .setText("v" + App.versionName(this));
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }

@@ -17,8 +17,7 @@ Package name: `com.shomer.authenticator`
 - Exports and imports backups (plain JSON or encrypted).
 - Opens `otpauth://` links.
 - Full D-pad / keypad navigation.
-- Update checker: polls the latest GitHub release of the upstream project
-  (flipphoneguy/totp_app).
+- No built-in updater and no network access: updates come through the Shomer store.
 
 Min SDK 23, target SDK 35.
 

@@ -144,7 +144,7 @@
                 android:text="@string/opt_import"
                 style="@style/BtnOutline"
                 android:nextFocusUp="@+id/btn_export_enc"
-                android:nextFocusDown="@+id/btn_check_update" />
+                android:nextFocusDown="@+id/btn_about" />
 
             <View android:layout_width="match_parent" android:layout_height="22dp" />
 
@@ -160,22 +160,12 @@
                 android:layout_marginBottom="8dp" />
 
             <Button
-                android:id="@+id/btn_check_update"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:text="@string/opt_check_update"
-                style="@style/BtnPrimary"
-                android:layout_marginBottom="8dp"
-                android:nextFocusUp="@+id/btn_import"
-                android:nextFocusDown="@+id/btn_about" />
-
-            <Button
                 android:id="@+id/btn_about"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:text="@string/opt_about"
                 style="@style/BtnOutline"
-                android:nextFocusUp="@+id/btn_check_update" />
+                android:nextFocusUp="@+id/btn_import" />
 
             <TextView
                 android:id="@+id/version_label"

@@ -39,7 +39,7 @@ public class SettingsActivity extends Activity {
         swPassword.setChecked(EntryStore.isPasswordEnabled(this));
 
         ((TextView) findViewById(R.id.version_label))
-            .setText("v" + UpdateChecker.currentVersion(this));
+            .setText("v" + App.versionName(this));
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
@@ -55,11 +55,6 @@ public class SettingsActivity extends Activity {
         });
         findViewById(R.id.btn_import).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startImport(); }
-        });
-        findViewById(R.id.btn_check_update).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                UpdateChecker.check(SettingsActivity.this);
-            }
         });
         findViewById(R.id.btn_about).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {

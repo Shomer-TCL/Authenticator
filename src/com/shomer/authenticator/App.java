@@ -2,6 +2,7 @@ package com.shomer.authenticator;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
 import android.os.Bundle;
 
 /**
@@ -29,6 +30,15 @@ public class App extends Application {
     public static void beginSubIntent() { sSubIntents++; }
     public static void endSubIntent() {
         if (sSubIntents > 0) sSubIntents--;
+    }
+
+    /** This app's versionName, for the About and Settings screens. */
+    public static String versionName(Context ctx) {
+        try {
+            return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "0.0.0";
+        }
     }
 
     @Override

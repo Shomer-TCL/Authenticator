@@ -46,7 +46,6 @@
     <string name="opt_export_enc">Export encrypted</string>
     <string name="opt_import">Import backup</string>
 
-    <string name="opt_check_update">Check for updates</string>
     <string name="opt_about">About this app</string>
 
     <string name="info_blurb">Authenticator is a tiny offline TOTP generator. All data stays on your device.</string>
