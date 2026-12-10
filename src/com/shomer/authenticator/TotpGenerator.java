@@ -5,8 +5,10 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public final class TotpGenerator {
-    private static final int PERIOD = 30;
-    private static final int DIGITS = 6;
+    static final int PERIOD = 30;
+    static final int DIGITS = 6;
+
+    static final String ALGORITHM = "SHA1";
 
     private TotpGenerator() {}
 
@@ -16,8 +18,8 @@ public final class TotpGenerator {
             long counter = System.currentTimeMillis() / 1000L / PERIOD;
             byte[] msg = ByteBuffer.allocate(8).putLong(counter).array();
 
-            Mac mac = Mac.getInstance("HmacSHA1");
-            mac.init(new SecretKeySpec(key, "HmacSHA1"));
+            Mac mac = Mac.getInstance("Hmac" + ALGORITHM);
+            mac.init(new SecretKeySpec(key, "Hmac" + ALGORITHM));
             byte[] hash = mac.doFinal(msg);
 
             int offset = hash[hash.length - 1] & 0x0F;

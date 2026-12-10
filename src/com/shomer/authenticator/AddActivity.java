@@ -145,7 +145,7 @@ public class AddActivity extends Activity {
             return;
         }
 
-        TotpEntry parsed = OtpAuthUri.parse(text);
+        final TotpEntry parsed = OtpAuthUri.parse(text);
         if (parsed == null) {
             // Maybe the QR is just a Base32 secret — prefill manual form
             if (Base32.isValid(text)) {
@@ -157,12 +157,15 @@ public class AddActivity extends Activity {
                     "Detected raw seed — enter a name and Save.",
                     Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "QR is not an otpauth code.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "QR code is invalid or uses unsupported OTP settings.",
+                        Toast.LENGTH_LONG).show();
             }
             return;
         }
 
-        addAndFinish(parsed);
+        OtpImportDialog.show(this, parsed, new Runnable() {
+            @Override public void run() { addAndFinish(parsed); }
+        });
     }
 
     private Bitmap decodeSubsampled(Uri uri, int targetMaxEdge) throws Exception {
@@ -204,15 +207,14 @@ public class AddActivity extends Activity {
     }
 
     private void addAndFinish(TotpEntry e) {
-        List<TotpEntry> list = EntryStore.load(this);
-        list.add(e);
         try {
+            List<TotpEntry> list = EntryStore.load(this);
+            list.add(e);
             EntryStore.save(this, list);
             Toast.makeText(this, "Added: " + e.name, Toast.LENGTH_SHORT).show();
             finish();
         } catch (Exception ex) {
-            Toast.makeText(this, "Save failed: " + ex.getMessage(),
-                Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Could not save the account.", Toast.LENGTH_LONG).show();
         }
     }
 

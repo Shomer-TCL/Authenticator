@@ -41,6 +41,9 @@ public class MainActivity extends Activity {
         }
     };
     private boolean unlockPending = false;
+    private String pendingImport;
+    private AlertDialog importDialog;
+    private boolean vaultReadable;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -78,8 +81,8 @@ public class MainActivity extends Activity {
         // Unlock check happens in onResume so it covers both cold start and
         // returning from background.
 
-        // Handle otpauth:// intents from QR scanners
-        handleViewIntent(getIntent());
+        // Hold otpauth input in memory only until the vault is unlocked.
+        queueViewIntent(getIntent());
     }
 
     @Override
@@ -92,6 +95,7 @@ public class MainActivity extends Activity {
     }
 
     void openAdd() {
+        if (!vaultReadable) return;
         startActivity(new Intent(this, AddActivity.class));
     }
 
@@ -127,7 +131,8 @@ public class MainActivity extends Activity {
     }
 
     private void updateSoftBar() {
-        SoftKeys.label(this, R.string.soft_add, entries.isEmpty() ? 0 : R.string.soft_open,
+        SoftKeys.label(this, vaultReadable ? R.string.soft_add : 0,
+            entries.isEmpty() ? 0 : R.string.soft_open,
             R.string.soft_options);
     }
 
@@ -150,32 +155,58 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        setIntent(intent);
-        handleViewIntent(intent);
+        queueViewIntent(intent);
     }
 
-    private void handleViewIntent(Intent intent) {
-        if (intent == null) return;
-        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
-            Uri data = intent.getData();
-            if ("otpauth".equalsIgnoreCase(data.getScheme())) {
-                TotpEntry e = OtpAuthUri.parse(data.toString());
-                if (e != null) {
-                    entries.add(e);
-                    saveAndRefresh();
-                    Toast.makeText(this, "Added: " + e.name, Toast.LENGTH_SHORT).show();
-                } else {
-                    Toast.makeText(this, "Could not parse otpauth URI",
-                        Toast.LENGTH_LONG).show();
+    private void queueViewIntent(Intent intent) {
+        Uri data = intent == null ? null : intent.getData();
+        if (data != null && Intent.ACTION_VIEW.equals(intent.getAction())
+                && "otpauth".equalsIgnoreCase(data.getScheme())) {
+            pendingImport = data.toString();
+            // Don't retain the URI (which contains the seed) in this activity's
+            // intent or accidentally reprocess it on recreation.
+            intent.setData(null);
+        }
+    }
+
+    private void confirmPendingImport() {
+        if (!vaultReadable || pendingImport == null || importDialog != null) return;
+        final TotpEntry entry = OtpAuthUri.parse(pendingImport);
+        pendingImport = null;
+        if (entry == null) {
+            Toast.makeText(this, "Invalid or unsupported authenticator link.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        importDialog = OtpImportDialog.show(this, entry, new Runnable() {
+            @Override public void run() {
+                try {
+                    List<TotpEntry> updated = EntryStore.load(MainActivity.this);
+                    updated.add(entry);
+                    EntryStore.save(MainActivity.this, updated);
+                    reload();
+                    Toast.makeText(MainActivity.this, "Account added.", Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Could not save the account.",
+                            Toast.LENGTH_LONG).show();
                 }
             }
-        }
+        });
+        importDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface dialog) {
+                if (importDialog == dialog) importDialog = null;
+            }
+        });
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (EntryStore.isPasswordEnabled(this) && !EntryStore.hasActivePassword()) {
+            vaultReadable = false;
+            // Do not leave account names or codes behind the unlock screen.
+            entries.clear();
+            adapter.notifyDataSetChanged();
             if (!unlockPending) {
                 unlockPending = true;
                 Intent i = new Intent(this, PasswordActivity.class);
@@ -185,6 +216,8 @@ public class MainActivity extends Activity {
             return;
         }
         reload();
+        confirmPendingImport();
+        ui.removeCallbacks(tick);
         ui.post(tick);
     }
 
@@ -192,6 +225,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         ui.removeCallbacks(tick);
+        if (importDialog != null) importDialog.dismiss();
     }
 
     @Override
@@ -203,28 +237,32 @@ public class MainActivity extends Activity {
                 finish();
                 return;
             }
-            reload();
         }
     }
 
     private void reload() {
-        List<TotpEntry> loaded = EntryStore.load(this);
         entries.clear();
-        entries.addAll(loaded);
+        try {
+            entries.addAll(EntryStore.load(this));
+            vaultReadable = true;
+        } catch (Exception e) {
+            vaultReadable = false;
+            Toast.makeText(this, "Could not open the vault. Accounts were not changed.",
+                    Toast.LENGTH_LONG).show();
+        }
         adapter.notifyDataSetChanged();
         boolean empty = entries.isEmpty();
         listView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        emptyState.setVisibility(empty ? View.VISIBLE : View.GONE);
+        emptyState.setVisibility(empty && vaultReadable ? View.VISIBLE : View.GONE);
         updateSoftBar();
         if (!empty && !listView.hasFocus()) listView.requestFocus();
     }
 
-    private void saveAndRefresh() {
+    private void saveAndRefresh(List<TotpEntry> updated) {
         try {
-            EntryStore.save(this, entries);
+            EntryStore.save(this, updated);
         } catch (Exception e) {
-            Toast.makeText(this, "Save failed: " + e.getMessage(),
-                Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Could not save changes to the vault.", Toast.LENGTH_LONG).show();
         }
         reload();
     }
@@ -266,9 +304,7 @@ public class MainActivity extends Activity {
                     for (int i = 0; i < entries.size(); i++) {
                         if (!checked[i]) kept.add(entries.get(i));
                     }
-                    entries.clear();
-                    entries.addAll(kept);
-                    saveAndRefresh();
+                    saveAndRefresh(kept);
                 }
             })
             .setNegativeButton(R.string.btn_cancel, null)

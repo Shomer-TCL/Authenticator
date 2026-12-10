@@ -5,7 +5,6 @@ import android.security.keystore.KeyProperties;
 
 import java.security.KeyStore;
 import java.security.SecureRandom;
-import java.security.spec.KeySpec;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -41,8 +40,12 @@ public final class CryptoUtil {
     // ── Password-derived ───────────────────────────────────────────────────
     private static SecretKey derivePassword(char[] password, byte[] salt) throws Exception {
         SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-        KeySpec spec = new PBEKeySpec(password, salt, ITERATIONS, KEY_LEN * 8);
-        return new SecretKeySpec(f.generateSecret(spec).getEncoded(), "AES");
+        PBEKeySpec spec = new PBEKeySpec(password, salt, ITERATIONS, KEY_LEN * 8);
+        try {
+            return new SecretKeySpec(f.generateSecret(spec).getEncoded(), "AES");
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     public static String encryptWithPassword(String plaintext, char[] password) throws Exception {
@@ -123,6 +126,7 @@ public final class CryptoUtil {
             throw new IllegalArgumentException("Not a keystore-encrypted blob");
         byte[] all = android.util.Base64.decode(
             wire.substring(MAGIC_KS.length()).trim(), android.util.Base64.DEFAULT);
+        if (all.length < 1) throw new IllegalArgumentException("Blob truncated");
         int ivLen = all[0] & 0xFF;
         if (ivLen <= 0 || ivLen > 16 || all.length < 1 + ivLen + 16)
             throw new IllegalArgumentException("Blob truncated");
@@ -132,7 +136,10 @@ public final class CryptoUtil {
         byte[] ct = new byte[all.length - 1 - ivLen];
         System.arraycopy(all, 1 + ivLen, ct, 0, ct.length);
 
-        SecretKey key = ensureKeystoreKey();
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        SecretKey key = (SecretKey) ks.getKey(KS_ALIAS, null);
+        if (key == null) throw new IllegalStateException("Vault key unavailable");
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_LEN, iv));
         return new String(c.doFinal(ct), "UTF-8");

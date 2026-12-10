@@ -15,6 +15,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
 
@@ -193,7 +194,10 @@ public class SettingsActivity extends Activity {
 
     private void doImport(final Uri uri) {
         try {
-            String content = EntryStore.readAll(getContentResolver().openInputStream(uri));
+            String content;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                content = EntryStore.readAll(in);
+            }
             if (CryptoUtil.isPasswordEncrypted(content)) {
                 final String wire = content;
                 promptPassword("Backup password", new PwCallback() {

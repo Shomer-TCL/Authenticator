@@ -9,7 +9,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
+import java.util.Arrays;
 
 import com.shomer.authenticator.dpad.SoftKeys;
 
@@ -73,38 +73,29 @@ public class PasswordActivity extends Activity {
         if (mode == MODE_SET) {
             String p2 = pwField2.getText().toString();
             if (!p1.equals(p2)) { showErr(err, "Passwords don't match."); return; }
+            char[] password = p1.toCharArray();
             try {
-                EntryStore.enablePassword(this, p1.toCharArray());
+                EntryStore.enablePassword(this, password);
                 Toast.makeText(this, "Password enabled.", Toast.LENGTH_SHORT).show();
                 setResult(RESULT_OK);
                 finish();
             } catch (Exception e) {
-                showErr(err, "Could not enable: " + e.getMessage());
+                showErr(err, "Could not enable the password. Check the vault and try again.");
+            } finally {
+                Arrays.fill(password, '\0');
             }
             return;
         }
 
-        // UNLOCK / VERIFY: try to decrypt entries.enc
-        File f = new File(getFilesDir(), "entries.enc");
-        if (!f.exists()) {
-            // No file — first-run with password enabled, accept any password and
-            // create an empty list.
-            EntryStore.setActivePassword(p1.toCharArray());
-            try {
-                EntryStore.save(this, new java.util.ArrayList<TotpEntry>());
-            } catch (Exception ignored) {}
-            setResult(RESULT_OK);
-            finish();
-            return;
-        }
+        char[] password = p1.toCharArray();
         try {
-            String wire = EntryStore.readAll(f);
-            CryptoUtil.decryptWithPassword(wire, p1.toCharArray());
-            EntryStore.setActivePassword(p1.toCharArray());
+            EntryStore.unlock(this, password);
             setResult(RESULT_OK);
             finish();
         } catch (Exception e) {
-            showErr(err, "Wrong password.");
+            showErr(err, "Wrong password or unreadable vault. Accounts were not changed.");
+        } finally {
+            Arrays.fill(password, '\0');
         }
     }
 
