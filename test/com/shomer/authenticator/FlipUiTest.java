@@ -19,6 +19,8 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.util.ReflectionHelpers;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,8 +41,10 @@ public class FlipUiTest {
     }
 
     private static void press(View decor, int code) {
-        decor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
-        decor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        VaultSafetyTest.setWindowFocus(decor, true);
+        long now = android.os.SystemClock.uptimeMillis();
+        decor.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
+        decor.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
         ShadowLooper.idleMainLooper();
     }
 
@@ -100,7 +104,22 @@ public class FlipUiTest {
     @Test public void optionsMenuOnRightSoftKeyClosesOnLeft() throws Exception {
         ScreensShotTest.seed(3);
         MainActivity a = start(MainActivity.class);
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        View window = a.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(window, true);
+        Object root = ReflectionHelpers.callInstanceMethod(window, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, false));
+        layout240(a);
+        ListView accounts = a.findViewById(R.id.totp_list);
+        accounts.setSelectionFromTop(0, 0);
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+        int selected = accounts.getSelectedItemPosition();
+        View row = accounts.getChildAt(selected - accounts.getFirstVisiblePosition());
+        assertTrue("fixture must select a real, visible account (selected=" + selected
+                + ", first=" + accounts.getFirstVisiblePosition() + ", children=" + accounts.getChildCount()
+                + ", touch=" + accounts.isInTouchMode() + ", list shown=" + accounts.isShown()
+                + ", row shown=" + (row != null && row.isShown()) + ")",
+                selected >= 0 && row != null && row.isShown());
         press(a, KeyEvent.KEYCODE_SOFT_RIGHT);
         AlertDialog d = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotNull(d);

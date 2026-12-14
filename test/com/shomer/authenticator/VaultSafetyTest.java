@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.app.AlertDialog;
 import android.view.View;
+import android.view.KeyEvent;
+import android.view.InputDevice;
 import android.widget.TextView;
 
 import java.io.File;
@@ -24,6 +26,9 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowViewRootImpl;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.util.ReflectionHelpers;
 
 import static org.junit.Assert.*;
 
@@ -40,6 +45,72 @@ public class VaultSafetyTest {
         context = RuntimeEnvironment.getApplication();
         vault = new File(context.getFilesDir(), "entries.enc");
         EntryStore.clearActivePassword();
+    }
+
+    @Test public void importConfirmationIgnoresStaleSoftKeyAndAcceptsOneFreshPress() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        int[] confirmations = {0};
+        AlertDialog first = OtpImportDialog.show(activity, new TotpEntry("First", SECRET),
+                () -> confirmations[0]++);
+        View previous = first.getWindow().getDecorView();
+        setWindowFocus(previous, true);
+        previous.dispatchKeyEvent(softKey(10, KeyEvent.ACTION_DOWN, 0, 0));
+        first.dismiss();
+
+        AlertDialog next = OtpImportDialog.show(activity, new TotpEntry("Next", SECRET),
+                () -> confirmations[0]++);
+        View decor = next.getWindow().getDecorView();
+        setWindowFocus(decor, true);
+        assertTrue("test must exercise the focused confirmation window", decor.hasWindowFocus());
+        decor.dispatchKeyEvent(softKey(10, KeyEvent.ACTION_DOWN, 1, 0));
+        decor.dispatchKeyEvent(softKey(10, KeyEvent.ACTION_UP, 0, 0));
+        ShadowLooper.idleMainLooper();
+        assertEquals("release from the previous window must not confirm", 0, confirmations[0]);
+        assertTrue(next.isShowing());
+        decor.dispatchKeyEvent(softKey(20, KeyEvent.ACTION_DOWN, 0, 0));
+        decor.dispatchKeyEvent(softKey(20, KeyEvent.ACTION_UP, 0, KeyEvent.FLAG_CANCELED));
+        decor.dispatchKeyEvent(softKey(30, KeyEvent.ACTION_DOWN, 0, 0));
+        decor.dispatchKeyEvent(softKey(31, KeyEvent.ACTION_UP, 0, 0));
+        decor.dispatchKeyEvent(softKey(35, KeyEvent.ACTION_DOWN, 0, 0));
+        setWindowFocus(decor, false);
+        setWindowFocus(decor, true);
+        decor.dispatchKeyEvent(softKey(35, KeyEvent.ACTION_UP, 0, 0));
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, confirmations[0]);
+        assertTrue(next.isShowing());
+
+        decor.dispatchKeyEvent(softKey(40, KeyEvent.ACTION_DOWN, 0, 0));
+        decor.dispatchKeyEvent(softKey(40, KeyEvent.ACTION_DOWN, 1, 0));
+        decor.dispatchKeyEvent(softKey(40, KeyEvent.ACTION_UP, 0, 0));
+        decor.dispatchKeyEvent(softKey(40, KeyEvent.ACTION_UP, 0, 0));
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, confirmations[0]);
+        assertFalse(next.isShowing());
+    }
+
+    @Test public void freshLeftSoftKeyStillCancelsConfirmation() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        AlertDialog dialog = OtpImportDialog.show(activity, new TotpEntry("Synthetic", SECRET),
+                () -> fail("Cancel must not confirm"));
+        View decor = dialog.getWindow().getDecorView();
+        setWindowFocus(decor, true);
+        decor.dispatchKeyEvent(new KeyEvent(10, 10, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        decor.dispatchKeyEvent(new KeyEvent(10, 11, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        ShadowLooper.idleMainLooper();
+        assertFalse(dialog.isShowing());
+    }
+
+    static void setWindowFocus(View decor, boolean focused) {
+        ShadowLooper.idleMainLooper();
+        Object root = ReflectionHelpers.callInstanceMethod(decor, "getViewRootImpl");
+        ShadowViewRootImpl shadow = Shadow.extract(root);
+        shadow.callWindowFocusChanged(focused);
+        ShadowLooper.idleMainLooper();
+    }
+
+    private static KeyEvent softKey(long down, int action, int repeat, int flags) {
+        return new KeyEvent(down, down + repeat + 1, action, KeyEvent.KEYCODE_SOFT_RIGHT,
+                repeat, 0, 3, 7, flags, InputDevice.SOURCE_KEYBOARD);
     }
 
     @Test public void corruptVaultCannotBeOverwrittenOrRekeyed() throws Exception {

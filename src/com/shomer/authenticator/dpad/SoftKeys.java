@@ -57,10 +57,22 @@ public final class SoftKeys {
      * (or close), right = its positive button. Call after show().
      */
     public static AlertDialog wire(final AlertDialog d) {
+        final View decor = d.getWindow().getDecorView();
+        final DialogPress press = new DialogPress();
+        decor.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            if (!focused) press.clear();
+        });
         d.setOnKeyListener(new DialogInterface.OnKeyListener() {
             @Override public boolean onKey(DialogInterface di, int keyCode, KeyEvent e) {
-                if (!isLeft(keyCode) && !isRight(keyCode)) return false;
-                if (e.getAction() != KeyEvent.ACTION_UP || e.isCanceled()) return true;
+                if (!isLeft(keyCode) && !isRight(keyCode)) {
+                    if (e.getAction() == KeyEvent.ACTION_DOWN) press.clear();
+                    return false;
+                }
+                if (!d.isShowing() || !decor.hasWindowFocus()) {
+                    press.clear();
+                    return true;
+                }
+                if (!press.release(e)) return true;
                 Button b = d.getButton(isLeft(keyCode)
                         ? DialogInterface.BUTTON_NEGATIVE : DialogInterface.BUTTON_POSITIVE);
                 if (b != null && b.getVisibility() == View.VISIBLE && b.isEnabled()) {
@@ -88,4 +100,34 @@ public final class SoftKeys {
         }
         return d;
     }
+    /** A dialog only accepts a release that started in that same focused window. */
+    private static final class DialogPress {
+        private boolean armed;
+        private int key, device, scan, source;
+        private long down;
+
+        void clear() { armed = false; }
+
+        boolean release(KeyEvent e) {
+            if (e.isCanceled()) {
+                clear();
+                return false;
+            }
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                armed = true;
+                key = e.getKeyCode();
+                device = e.getDeviceId();
+                scan = e.getScanCode();
+                source = e.getSource();
+                down = e.getDownTime();
+                return false;
+            }
+            if (e.getAction() != KeyEvent.ACTION_UP) return false;
+            boolean matches = armed && key == e.getKeyCode() && device == e.getDeviceId() &&
+                    scan == e.getScanCode() && source == e.getSource() && down == e.getDownTime();
+            clear();
+            return matches;
+        }
+    }
+
 }
