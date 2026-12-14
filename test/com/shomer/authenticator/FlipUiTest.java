@@ -23,6 +23,7 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowToast;
 import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
@@ -186,6 +187,39 @@ public class FlipUiTest {
         assertEquals("Replacement", ((TextView) accounts.getChildAt(0).findViewById(R.id.name)).getText());
         heldOk(accounts, 20);
         assertEquals(TotpGenerator.code(replacementSeed), clipboard.getPrimaryClip().getItemAt(0).getText());
+    }
+
+    @Test public void invalidLegacyAccountDoesNotCopyAPlaceholder() throws Exception {
+        ScreensShotTest.seed(1);
+        EntryStore.save(RuntimeEnvironment.getApplication(),
+                Collections.singletonList(new TotpEntry("Legacy label", "not valid!")));
+        MainActivity a = start(MainActivity.class);
+        View window = a.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(window, true);
+        Object root = ReflectionHelpers.callInstanceMethod(window, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, false));
+        layout240(a);
+        ListView accounts = a.findViewById(R.id.totp_list);
+        accounts.requestFocus();
+        accounts.setSelectionFromTop(0, 0);
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+        assertTrue(accounts.hasFocus());
+        assertTrue(a.hasWindowFocus());
+        ClipboardManager clipboard = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "unchanged"));
+
+        heldOk(accounts, 10);
+        assertEquals("unchanged", clipboard.getPrimaryClip().getItemAt(0).getText());
+        assertEquals("Could not generate a code for this account.", ShadowToast.getTextOfLatestToast());
+
+        accounts.performItemClick(accounts.getChildAt(0), 0, accounts.getItemIdAtPosition(0));
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(dialog.isShowing());
+        assertEquals("Could not generate a code for this account.",
+                ((TextView) dialog.findViewById(android.R.id.message)).getText());
+        assertEquals(View.GONE, dialog.getButton(AlertDialog.BUTTON_POSITIVE).getVisibility());
+        assertEquals("Legacy label", EntryStore.load(a).get(0).name);
     }
 
     private static void heldOk(ListView accounts, long down) {

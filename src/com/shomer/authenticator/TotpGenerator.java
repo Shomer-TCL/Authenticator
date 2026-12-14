@@ -37,6 +37,15 @@ public final class TotpGenerator {
         }
     }
 
+    static boolean isGeneratedCode(String value) {
+        if (value == null || value.length() != DIGITS) return false;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < '0' || ch > '9') return false;
+        }
+        return true;
+    }
+
     /** Seconds remaining in the current 30s window. */
     public static int secondsRemaining() {
         long now = System.currentTimeMillis() / 1000L;

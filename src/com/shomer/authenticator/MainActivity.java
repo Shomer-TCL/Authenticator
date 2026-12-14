@@ -23,6 +23,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
+    private static final String CODE_UNAVAILABLE = "Could not generate a code for this account.";
     private static final int REQ_UNLOCK   = 100;
     private static final String STATE_UNLOCK_PENDING = "unlock_pending";
     private static final String STATE_UNLOCK_OFFERED = "unlock_offered";
@@ -239,6 +240,10 @@ public class MainActivity extends Activity {
     private void copyCode(TotpEntry e) {
         if (!isCurrentCard(e)) return;
         String c = TotpGenerator.code(e.seed);
+        if (!TotpGenerator.isGeneratedCode(c)) {
+            Toast.makeText(this, CODE_UNAVAILABLE, Toast.LENGTH_LONG).show();
+            return;
+        }
         android.content.ClipboardManager cm =
             (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         cm.setPrimaryClip(android.content.ClipData.newPlainText("totp", c));
@@ -393,19 +398,18 @@ public class MainActivity extends Activity {
     private void showCodeDialog(final TotpEntry e) {
         if (!isCurrentCard(e)) return;
         String code = TotpGenerator.code(e.seed);
-        if (code.length() == 6) code = code.substring(0, 3) + " " + code.substring(3);
-        AlertDialog d = new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(e.name)
-            .setMessage("Code: " + code +
+            .setNegativeButton("Close", null);
+        if (TotpGenerator.isGeneratedCode(code)) {
+            String displayed = code.substring(0, 3) + " " + code.substring(3);
+            builder.setMessage("Code: " + displayed +
                 "\nExpires in: " + TotpGenerator.secondsRemaining() + "s")
-            .setPositiveButton("Copy", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    copyCode(e);
-                }
-            })
-            .setNegativeButton("Close", null)
-            .show();
-        trackAccountDialog(d);
+                .setPositiveButton("Copy", (dialog, which) -> copyCode(e));
+        } else {
+            builder.setMessage(CODE_UNAVAILABLE);
+        }
+        trackAccountDialog(builder.show());
     }
 
     private void showRemoveDialog() {
