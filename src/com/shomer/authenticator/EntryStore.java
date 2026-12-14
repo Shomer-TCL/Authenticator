@@ -118,6 +118,20 @@ public final class EntryStore {
     /** Never replace an existing vault without first successfully reading it. */
     public static synchronized void save(Context ctx, List<TotpEntry> entries) throws Exception {
         load(ctx);
+        writeReadableVault(ctx, entries);
+    }
+
+    /** Check the exact ordered prompt snapshot before writing, under the same vault lock. */
+    static synchronized boolean removeIfUnchanged(Context ctx, List<TotpEntry> shown,
+                                                   boolean[] checked) throws Exception {
+        List<TotpEntry> live = load(ctx);
+        List<TotpEntry> retained = VaultRemoval.retainedIfUnchanged(shown, live, checked);
+        if (retained == null) return false;
+        if (retained.size() != live.size()) writeReadableVault(ctx, retained);
+        return true;
+    }
+
+    private static void writeReadableVault(Context ctx, List<TotpEntry> entries) throws Exception {
         AtomicFile file = vault(ctx);
         boolean passwordMode = CryptoUtil.MAGIC_PW.equals(readFormat(file));
         if (passwordMode && activePassword == null) throw new IOException("Vault is locked");

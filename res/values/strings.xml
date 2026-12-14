@@ -66,4 +66,6 @@
     <string name="soft_set">Set</string>
     <string name="opt_copy_code">Copy code</string>
     <string name="options_title">Options</string>
+    <string name="vault_changed_before_remove">Accounts changed. No accounts were removed. Open Remove again.</string>
+    <string name="vault_save_failed">Could not save changes to the vault.</string>
 </resources>

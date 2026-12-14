@@ -50,6 +50,23 @@ public class VaultSafetyTest {
         assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
     }
 
+    @Test public void staleRemoveCannotDropReplacementAndLockedRemoveCannotWrite() throws Exception {
+        writePasswordVault();
+        EntryStore.unlock(context, password);
+        java.util.List<TotpEntry> oldPrompt = EntryStore.load(context);
+        EntryStore.save(context, Collections.singletonList(new TotpEntry("Replacement", SECRET)));
+        byte[] replacement = Files.readAllBytes(vault.toPath());
+        assertFalse(EntryStore.removeIfUnchanged(context, oldPrompt, new boolean[] {true}));
+        assertArrayEquals(replacement, Files.readAllBytes(vault.toPath()));
+        java.util.List<TotpEntry> newPrompt = EntryStore.load(context);
+        EntryStore.clearActivePassword();
+        expectFailure(() -> EntryStore.removeIfUnchanged(context, newPrompt, new boolean[] {true}));
+        assertArrayEquals(replacement, Files.readAllBytes(vault.toPath()));
+        EntryStore.unlock(context, password);
+        assertTrue(EntryStore.removeIfUnchanged(context, newPrompt, new boolean[] {true}));
+        assertTrue(EntryStore.load(context).isEmpty());
+    }
+
     @Test public void malformedEncryptedJsonCannotBeOverwritten() throws Exception {
         write(CryptoUtil.encryptWithPassword("{}", password));
         byte[] before = Files.readAllBytes(vault.toPath());
