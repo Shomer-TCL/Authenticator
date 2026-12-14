@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.shomer.authenticator.dpad.Dpad;
@@ -23,27 +24,35 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     private static final int REQ_UNLOCK   = 100;
+    private static final String STATE_UNLOCK_PENDING = "unlock_pending";
+    private static final String STATE_UNLOCK_OFFERED = "unlock_offered";
 
     private ListView listView;
     private View emptyState;
+    private View recoveryState;
+    private TextView recoveryTitle, recoveryMessage, recoveryAction;
 
     private final List<TotpEntry> entries = new ArrayList<>();
     private EntryAdapter adapter;
     private final RowHighlight highlight = new RowHighlight();
     private final AccountPress<TotpEntry> accountPress = new AccountPress<>();
+    private final AccountPress<VaultPresentation.State> recoveryPress = new AccountPress<>();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (adapter != null) adapter.notifyDataSetChanged();
+            if (!resumed || vaultState != VaultPresentation.State.ACCOUNTS) return;
+            adapter.notifyDataSetChanged();
             ui.postDelayed(this, 1000);
         }
     };
-    private boolean unlockPending = false;
+    private boolean unlockPending;
+    private boolean automaticUnlockOffered;
+    private boolean resumed;
     private String pendingImport;
     private AlertDialog importDialog;
     private AlertDialog accountDialog;
-    private boolean vaultReadable;
+    private VaultPresentation.State vaultState = VaultPresentation.State.CHECKING;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +61,15 @@ public class MainActivity extends Activity {
 
         listView   = findViewById(R.id.totp_list);
         emptyState = findViewById(R.id.empty_state);
+        recoveryState = findViewById(R.id.vault_recovery);
+        recoveryTitle = findViewById(R.id.vault_recovery_title);
+        recoveryMessage = findViewById(R.id.vault_recovery_message);
+        recoveryAction = findViewById(R.id.vault_recovery_action);
+        recoveryAction.setOnClickListener(v -> recoverVault());
+        if (savedInstanceState != null) {
+            unlockPending = savedInstanceState.getBoolean(STATE_UNLOCK_PENDING);
+            automaticUnlockOffered = savedInstanceState.getBoolean(STATE_UNLOCK_OFFERED);
+        }
 
         adapter = new EntryAdapter(this, entries, highlight);
         listView.setAdapter(adapter);
@@ -81,12 +99,34 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN && !Dpad.isOk(event.getKeyCode())) {
             accountPress.reset();
+            recoveryPress.reset();
+        }
+        if (vaultState.recovery()) {
+            if (Dpad.isOk(event.getKeyCode())) return handleRecoveryKey(event);
+            if (SoftKeys.handle(event, this::finish, null)) return true;
+            return super.dispatchKeyEvent(event);
         }
         if (SoftKeys.handle(event,
                 new Runnable() { @Override public void run() { openAdd(); } },
                 new Runnable() { @Override public void run() { showOptions(); } })) return true;
         if (Dpad.stepList(listView, event)) return true;
         return super.dispatchKeyEvent(event);
+    }
+
+    private boolean handleRecoveryKey(KeyEvent event) {
+        VaultPresentation.State target = recoveryAction.hasFocus() && hasWindowFocus() ? vaultState : null;
+        int key = event.getKeyCode();
+        int device = event.getDeviceId();
+        int scan = event.getScanCode();
+        int source = event.getSource();
+        long down = event.getDownTime();
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            recoveryPress.arm(target, key, device, scan, source, down, event.isCanceled());
+        } else if (event.getAction() == KeyEvent.ACTION_UP &&
+                recoveryPress.release(target, key, device, scan, source, down, event.isCanceled())) {
+            recoverVault();
+        }
+        return true;
     }
 
     private boolean handleAccountKey(KeyEvent event) {
@@ -113,16 +153,20 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) accountPress.reset();
+        if (!focused) {
+            accountPress.reset();
+            recoveryPress.reset();
+        }
     }
 
     void openAdd() {
-        if (!vaultReadable) return;
+        if (!vaultState.readable()) return;
         startActivity(new Intent(this, AddActivity.class));
     }
 
     /** Right soft key: everything that used to be an on-screen button. */
     void showOptions() {
+        if (!vaultState.readable()) return;
         final TotpEntry current = selectedEntry();
         final List<String> labels = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
@@ -130,7 +174,7 @@ public class MainActivity extends Activity {
             labels.add(getString(R.string.opt_copy_code));
             actions.add(new Runnable() { @Override public void run() { copyCode(current); } });
         }
-        if (vaultReadable && !entries.isEmpty()) {
+        if (vaultState.readable() && !entries.isEmpty()) {
             labels.add(getString(R.string.btn_remove));
             actions.add(new Runnable() { @Override public void run() { showRemoveDialog(); } });
         }
@@ -153,13 +197,18 @@ public class MainActivity extends Activity {
     }
 
     private void updateSoftBar() {
-        SoftKeys.label(this, vaultReadable ? R.string.soft_add : 0,
-            entries.isEmpty() ? 0 : R.string.soft_open,
-            R.string.soft_options);
+        if (vaultState.recovery()) {
+            SoftKeys.label(this, R.string.soft_back,
+                    vaultState == VaultPresentation.State.LOCKED ? R.string.soft_unlock : R.string.vault_retry, 0);
+        } else if (vaultState.readable()) {
+            SoftKeys.label(this, R.string.soft_add, entries.isEmpty() ? 0 : R.string.soft_open, R.string.soft_options);
+        } else {
+            SoftKeys.label(this, 0, 0, 0);
+        }
     }
 
     private TotpEntry selectedEntry() {
-        if (!vaultReadable || !listView.isShown()) return null;
+        if (!vaultState.readable() || !listView.isShown()) return null;
         int pos = listView.getSelectedItemPosition();
         if (pos < 0 || pos >= entries.size()) return null;
         // An off-screen selection (or an unselected list) is not a card the user can see.
@@ -168,7 +217,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isCurrentCard(TotpEntry entry) {
-        return entry != null && vaultReadable && entries.contains(entry) && !isFinishing() &&
+        return entry != null && vaultState.readable() && entries.contains(entry) && !isFinishing() &&
                 (!EntryStore.isPasswordEnabled(this) || EntryStore.hasActivePassword());
     }
 
@@ -208,7 +257,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmPendingImport() {
-        if (!vaultReadable || pendingImport == null || importDialog != null) return;
+        if (!vaultState.readable() || pendingImport == null || importDialog != null) return;
         final TotpEntry entry = OtpAuthUri.parse(pendingImport);
         pendingImport = null;
         if (entry == null) {
@@ -240,36 +289,52 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (EntryStore.isPasswordEnabled(this) && !EntryStore.hasActivePassword()) {
-            vaultReadable = false;
-            accountPress.reset();
-            // Do not leave account names, codes or their actions behind the unlock screen.
-            entries.clear();
-            adapter.notifyDataSetChanged();
-            listView.setVisibility(View.GONE);
-            emptyState.setVisibility(View.GONE);
-            updateSoftBar();
-            if (!unlockPending) {
-                unlockPending = true;
-                Intent i = new Intent(this, PasswordActivity.class);
-                i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_UNLOCK);
-                startActivityForResult(i, REQ_UNLOCK);
-            }
-            return;
-        }
+        resumed = true;
         reload();
+        if (VaultPresentation.offerAutomaticUnlock(vaultState, unlockPending, automaticUnlockOffered)) {
+            launchUnlock();
+        }
         confirmPendingImport();
-        ui.removeCallbacks(tick);
-        ui.post(tick);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean(STATE_UNLOCK_PENDING, unlockPending);
+        state.putBoolean(STATE_UNLOCK_OFFERED, automaticUnlockOffered);
+        super.onSaveInstanceState(state);
+    }
+
+    private void launchUnlock() {
+        if (vaultState != VaultPresentation.State.LOCKED || unlockPending || isFinishing()) return;
+        automaticUnlockOffered = true;
+        unlockPending = true;
+        Intent i = new Intent(this, PasswordActivity.class);
+        i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_UNLOCK);
+        try {
+            startActivityForResult(i, REQ_UNLOCK);
+        } catch (RuntimeException e) {
+            // Keep the locked pane visible; the user can explicitly try Unlock again.
+            unlockPending = false;
+            recoveryMessage.setText(R.string.vault_unlock_failed);
+        }
+    }
+
+    private void recoverVault() {
+        if (!vaultState.recovery() || unlockPending || isFinishing()) return;
+        reload();
+        if (vaultState == VaultPresentation.State.LOCKED) launchUnlock();
+        confirmPendingImport();
     }
 
     @Override
     protected void onPause() {
-        super.onPause();
+        resumed = false;
         ui.removeCallbacks(tick);
         accountPress.reset();
+        recoveryPress.reset();
         if (accountDialog != null) accountDialog.dismiss();
         if (importDialog != null) importDialog.dismiss();
+        super.onPause();
     }
 
     @Override
@@ -286,25 +351,36 @@ public class MainActivity extends Activity {
 
     private void reload() {
         accountPress.reset();
+        recoveryPress.reset();
+        ui.removeCallbacks(tick);
+        VaultPresentation result = VaultPresentation.reopen(() -> EntryStore.openForDisplay(this));
+        vaultState = result.state;
         entries.clear();
-        try {
-            entries.addAll(EntryStore.load(this));
-            vaultReadable = true;
-        } catch (Exception e) {
-            vaultReadable = false;
-            Toast.makeText(this, "Could not open the vault. Accounts were not changed.",
-                    Toast.LENGTH_LONG).show();
+        entries.addAll(result.entries);
+        if (vaultState.readable()) automaticUnlockOffered = false;
+        if (!vaultState.readable()) {
+            if (accountDialog != null) accountDialog.dismiss();
+            if (importDialog != null) importDialog.dismiss();
         }
         adapter.notifyDataSetChanged();
-        boolean empty = entries.isEmpty();
-        listView.setVisibility(empty ? View.GONE : View.VISIBLE);
-        emptyState.setVisibility(empty && vaultReadable ? View.VISIBLE : View.GONE);
+        boolean hasAccounts = vaultState == VaultPresentation.State.ACCOUNTS;
+        listView.setVisibility(hasAccounts ? View.VISIBLE : View.GONE);
+        emptyState.setVisibility(vaultState == VaultPresentation.State.EMPTY ? View.VISIBLE : View.GONE);
+        recoveryState.setVisibility(vaultState.recovery() ? View.VISIBLE : View.GONE);
+        if (vaultState.recovery()) {
+            boolean locked = vaultState == VaultPresentation.State.LOCKED;
+            recoveryTitle.setText(locked ? R.string.vault_locked_title : R.string.vault_unreadable_title);
+            recoveryMessage.setText(locked ? R.string.vault_locked_message : R.string.vault_unreadable_message);
+            recoveryAction.setText(locked ? R.string.soft_unlock : R.string.vault_retry);
+            recoveryAction.requestFocus();
+        }
         updateSoftBar();
-        if (!empty) {
+        if (hasAccounts) {
             if (!listView.hasFocus()) listView.requestFocus();
             if (listView.getSelectedItemPosition() < 0) {
                 listView.setSelection(Math.max(0, Math.min(listView.getFirstVisiblePosition(), entries.size() - 1)));
             }
+            if (resumed) ui.post(tick);
         }
     }
 
@@ -327,7 +403,7 @@ public class MainActivity extends Activity {
     }
 
     private void showRemoveDialog() {
-        if (!vaultReadable || entries.isEmpty()) return;
+        if (!vaultState.readable() || entries.isEmpty()) return;
         final List<TotpEntry> shown = new ArrayList<>(entries.size());
         for (TotpEntry entry : entries) shown.add(new TotpEntry(entry.name, entry.seed));
         final String[] names = new String[shown.size()];

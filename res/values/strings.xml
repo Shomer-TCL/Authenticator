@@ -68,4 +68,10 @@
     <string name="options_title">Options</string>
     <string name="vault_changed_before_remove">Accounts changed. No accounts were removed. Open Remove again.</string>
     <string name="vault_save_failed">Could not save changes to the vault.</string>
+    <string name="vault_locked_title">Vault is locked</string>
+    <string name="vault_locked_message">Unlock to view your accounts.</string>
+    <string name="vault_unreadable_title">Could not open the vault</string>
+    <string name="vault_unreadable_message">Accounts were not changed. Retry to check again, or go Back.</string>
+    <string name="vault_unlock_failed">Could not open the unlock screen. Try Unlock again, or go Back.</string>
+    <string name="vault_retry">Retry</string>
 </resources>

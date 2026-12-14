@@ -88,6 +88,14 @@ public final class EntryStore {
         return prefs(ctx).getBoolean(KEY_HAS_PASSWORD, false);
     }
 
+    /** Only a readable password header warrants an unlock prompt, not the old mode preference. */
+    static synchronized List<TotpEntry> openForDisplay(Context ctx) throws Exception {
+        if (CryptoUtil.MAGIC_PW.equals(readFormat(vault(ctx))) && activePassword == null) {
+            throw new VaultPresentation.Locked();
+        }
+        return load(ctx);
+    }
+
     public static synchronized List<TotpEntry> load(Context ctx) throws Exception {
         AtomicFile file = vault(ctx);
         try {

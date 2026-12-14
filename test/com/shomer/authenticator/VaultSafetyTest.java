@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.app.AlertDialog;
+import android.view.View;
+import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -149,6 +151,74 @@ public class VaultSafetyTest {
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         ShadowLooper.idleMainLooper();
         assertEquals(2, EntryStore.load(context).size());
+    }
+
+    @Test public void unreadableReopenShowsRecoveryRatherThanNoAccountsAndDoesNotWrite()
+            throws Exception {
+        write("unreadable synthetic vault");
+        byte[] before = Files.readAllBytes(vault.toPath());
+        context.getSharedPreferences("totp", Context.MODE_PRIVATE)
+                .edit().putBoolean("has_password", true).commit();
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.vault_recovery).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.totp_list).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.empty_state).getVisibility());
+        assertEquals(activity.getString(R.string.vault_unreadable_title),
+                ((TextView) activity.findViewById(R.id.vault_recovery_title)).getText().toString());
+        assertEquals(activity.getString(R.string.vault_retry),
+                ((TextView) activity.findViewById(R.id.soft_center)).getText().toString());
+        assertEquals(activity.getString(R.string.soft_back),
+                ((TextView) activity.findViewById(R.id.soft_left)).getText().toString());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+
+        activity.findViewById(R.id.vault_recovery_action).performClick();
+        controller.pause().resume();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.vault_recovery).getVisibility());
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        activity.openAdd();
+        activity.showOptions();
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
+    }
+
+    @Test public void lockedResultCannotLeaveARepeatedAutomaticUnlockLoop() throws Exception {
+        writePasswordVault();
+        byte[] before = Files.readAllBytes(vault.toPath());
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        assertEquals(PasswordActivity.class.getName(),
+                Shadows.shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
+        assertEquals(activity.getString(R.string.vault_locked_title),
+                ((TextView) activity.findViewById(R.id.vault_recovery_title)).getText().toString());
+
+        controller.pause();
+        // A successful result is not itself authentication if the active password was lost.
+        activity.onActivityResult(100, android.app.Activity.RESULT_OK, null);
+        controller.resume();
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.vault_recovery).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.empty_state).getVisibility());
+        activity.findViewById(R.id.vault_recovery_action).performClick();
+        assertEquals(PasswordActivity.class.getName(),
+                Shadows.shadowOf(activity).getNextStartedActivity().getComponent().getClassName());
+        assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
+    }
+
+    @Test public void explicitRetryCanRecoverAValidSyntheticVault() throws Exception {
+        write("unreadable synthetic vault");
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.vault_recovery).getVisibility());
+        writePasswordVault();
+        EntryStore.unlock(context, password);
+        byte[] repaired = Files.readAllBytes(vault.toPath());
+
+        activity.findViewById(R.id.vault_recovery_action).performClick();
+        assertEquals(View.GONE, activity.findViewById(R.id.vault_recovery).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.empty_state).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.totp_list).getVisibility());
+        assertArrayEquals(repaired, Files.readAllBytes(vault.toPath()));
     }
 
     private void writePasswordVault() throws Exception {
