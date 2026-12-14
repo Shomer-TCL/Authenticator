@@ -84,7 +84,8 @@ public class MainActivity extends Activity {
         listView.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
-                if (pos >= 0 && pos < entries.size()) showCodeDialog(entries.get(pos));
+                TotpEntry shown = visibleEntryAt(v, pos);
+                if (shown != null) showCodeDialog(shown);
             }
         });
 
@@ -208,12 +209,17 @@ public class MainActivity extends Activity {
     }
 
     private TotpEntry selectedEntry() {
-        if (!vaultState.readable() || !listView.isShown()) return null;
         int pos = listView.getSelectedItemPosition();
-        if (pos < 0 || pos >= entries.size()) return null;
-        // An off-screen selection (or an unselected list) is not a card the user can see.
-        View row = listView.getChildAt(pos - listView.getFirstVisiblePosition());
-        return row != null && row.isShown() ? entries.get(pos) : null;
+        return visibleEntryAt(listView.getChildAt(pos - listView.getFirstVisiblePosition()), pos);
+    }
+
+    private TotpEntry visibleEntryAt(View row, int pos) {
+        if (!vaultState.readable() || row == null || row.getParent() != listView || !row.isShown() ||
+                pos < 0 || pos >= entries.size()) return null;
+        // The adapter can publish a different account before ListView has rebound the
+        // visible child. Do not open or copy the new account while the old one is drawn.
+        TotpEntry current = entries.get(pos);
+        return EntryAdapter.boundEntry(row) == current ? current : null;
     }
 
     private boolean isCurrentCard(TotpEntry entry) {

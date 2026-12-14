@@ -40,6 +40,7 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         convertView.setActivated(highlight.isSelected(position));
 
         TotpEntry e = getItem(position);
+        h.boundEntry = e;
         if (e == null) return convertView;
 
         String displayName = e.name == null ? "?" : e.name;
@@ -62,7 +63,14 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         return convertView;
     }
 
+    /** The account actually drawn in this row, independent of queued adapter updates. */
+    static TotpEntry boundEntry(View row) {
+        Object tag = row == null ? null : row.getTag();
+        return tag instanceof ViewHolder ? ((ViewHolder) tag).boundEntry : null;
+    }
+
     static class ViewHolder {
+        TotpEntry boundEntry;
         TextView avatar;
         TextView name;
         TextView code;

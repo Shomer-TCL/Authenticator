@@ -3,6 +3,10 @@ package com.shomer.authenticator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,6 +28,7 @@ import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
 
 import static org.junit.Assert.*;
 
@@ -141,6 +146,55 @@ public class FlipUiTest {
         Shots.take(d.getWindow().getDecorView(), "options-dialog");
         press(d.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_LEFT);
         assertFalse("left soft key closes the menu", d.isShowing());
+    }
+
+    @Test public void heldOkCannotCopyReplacementBeforeItsRowIsDrawn() throws Exception {
+        ScreensShotTest.seed(1);
+        MainActivity a = start(MainActivity.class);
+        View window = a.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(window, true);
+        Object root = ReflectionHelpers.callInstanceMethod(window, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, false));
+        layout240(a);
+        ListView accounts = a.findViewById(R.id.totp_list);
+        accounts.requestFocus();
+        accounts.setSelectionFromTop(0, 0);
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+        assertTrue(accounts.hasFocus());
+        assertTrue(a.hasWindowFocus());
+        assertEquals("GitHub", ((TextView) accounts.getChildAt(0).findViewById(R.id.name)).getText());
+
+        String replacementSeed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        EntryStore.save(a, Collections.singletonList(new TotpEntry("Replacement", replacementSeed)));
+        // Publish the new accounts but leave ListView's queued bind pending.
+        ReflectionHelpers.callInstanceMethod(a, "reload");
+        assertEquals(0, accounts.getSelectedItemPosition());
+        View stale = accounts.getChildAt(0);
+        assertTrue(stale.isShown());
+        assertEquals("GitHub", ((TextView) stale.findViewById(R.id.name)).getText());
+
+        ClipboardManager clipboard = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "unchanged"));
+        heldOk(accounts, 10);
+        assertEquals("a row must not copy an account it does not show", "unchanged",
+                clipboard.getPrimaryClip().getItemAt(0).getText());
+        accounts.performItemClick(stale, 0, accounts.getItemIdAtPosition(0));
+        assertNull("a stale row click must not open the replacement", ShadowDialog.getLatestDialog());
+
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+        assertEquals("Replacement", ((TextView) accounts.getChildAt(0).findViewById(R.id.name)).getText());
+        heldOk(accounts, 20);
+        assertEquals(TotpGenerator.code(replacementSeed), clipboard.getPrimaryClip().getItemAt(0).getText());
+    }
+
+    private static void heldOk(ListView accounts, long down) {
+        accounts.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
+                0, 0, 3, 7, 0, InputDevice.SOURCE_KEYBOARD));
+        accounts.dispatchKeyEvent(new KeyEvent(down, down + 500, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER,
+                1, 0, 3, 7, KeyEvent.FLAG_LONG_PRESS, InputDevice.SOURCE_KEYBOARD));
+        accounts.dispatchKeyEvent(new KeyEvent(down, down + 505, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER,
+                0, 0, 3, 7, 0, InputDevice.SOURCE_KEYBOARD));
     }
 
     @Test public void ringArcFollowsSecondsLeft() {
