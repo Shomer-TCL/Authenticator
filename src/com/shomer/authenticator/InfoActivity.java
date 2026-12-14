@@ -1,6 +1,7 @@
 package com.shomer.authenticator;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -9,6 +10,7 @@ import android.widget.ScrollView;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.shomer.authenticator.dpad.Dpad;
 import com.shomer.authenticator.dpad.SoftKeys;
@@ -43,7 +45,9 @@ public class InfoActivity extends Activity {
     private void openUrl(String url) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Exception ignored) {}
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(this, R.string.info_link_unavailable, Toast.LENGTH_SHORT).show();
+        }
     }
 
     // Up/Down step the page: next item if it is close, else a fixed scroll.

@@ -254,6 +254,37 @@ public class FlipUiTest {
         }
     }
 
+    public static class InfoWithoutBrowser extends InfoActivity {
+        int attempts;
+
+        @Override public void startActivity(Intent intent) {
+            attempts++;
+            throw new android.content.ActivityNotFoundException();
+        }
+    }
+
+    @Test public void aboutLinkWithoutABrowserExplainsFailureAndKeepsFocus() {
+        InfoWithoutBrowser a = start(InfoWithoutBrowser.class);
+        View decor = a.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        Object root = ReflectionHelpers.callInstanceMethod(decor, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, false));
+        layout240(a);
+        View link = a.findViewById(R.id.btn_repo);
+        assertTrue(link.requestFocus());
+        assertSame(link, decor.findFocus());
+
+        // Exercise the focused Button's real click listener without assuming Robolectric's
+        // window dispatch reproduces Android's default Button handling of the hardware OK key.
+        assertTrue(link.performClick());
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, a.attempts);
+        assertEquals(a.getString(R.string.info_link_unavailable), ShadowToast.getTextOfLatestToast());
+        assertFalse(a.isFinishing());
+        assertSame(link, decor.findFocus());
+    }
+
     @Test public void passwordScreenSoftKeys() {
         Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
         i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
