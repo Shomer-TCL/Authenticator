@@ -2,6 +2,7 @@ package com.shomer.authenticator;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -107,7 +108,12 @@ public class AddActivity extends Activity {
         i.setType("image/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
         App.beginSubIntent();
-        startActivityForResult(i, REQ_PICK_IMAGE);
+        try {
+            startActivityForResult(i, REQ_PICK_IMAGE);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            App.endSubIntent(); // no external activity started, so there will be no result
+            Toast.makeText(this, R.string.add_picture_unavailable, Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override

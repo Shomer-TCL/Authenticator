@@ -285,6 +285,40 @@ public class FlipUiTest {
         assertSame(link, decor.findFocus());
     }
 
+    public static class AddWithoutImagePicker extends AddActivity {
+        int attempts;
+
+        @Override public void startActivityForResult(Intent intent, int requestCode) {
+            assertEquals(Intent.ACTION_GET_CONTENT, intent.getAction());
+            assertEquals("image/*", intent.getType());
+            attempts++;
+            throw new android.content.ActivityNotFoundException();
+        }
+    }
+
+    @Test public void missingImagePickerStaysOnAddAndUnwindsFailedExternalLaunch() {
+        AddWithoutImagePicker a = start(AddWithoutImagePicker.class);
+        View decor = a.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        Object root = ReflectionHelpers.callInstanceMethod(decor, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, false));
+        layout240(a);
+
+        View picture = a.findViewById(R.id.card_picture);
+        assertTrue(picture.requestFocus());
+        assertSame(picture, decor.findFocus());
+        int pending = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
+        assertTrue(picture.performClick());
+        ShadowLooper.idleMainLooper();
+
+        assertEquals(1, a.attempts);
+        assertEquals(pending, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+        assertEquals(a.getString(R.string.add_picture_unavailable), ShadowToast.getTextOfLatestToast());
+        assertSame(picture, decor.findFocus());
+        assertFalse(a.isFinishing());
+    }
+
     @Test public void passwordScreenSoftKeys() {
         Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
         i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);

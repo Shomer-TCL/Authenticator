@@ -50,6 +50,7 @@
 
     <string name="info_blurb">Authenticator is a tiny offline TOTP generator. All data stays on your device.</string>
     <string name="info_github_label">GitHub</string>
+    <string name="add_picture_unavailable">Image picker is unavailable. You can enter the account manually.</string>
     <string name="info_link_unavailable">No app can open this link.</string>
     <string name="info_github_url">https://github.com/flipphoneguy</string>
     <string name="info_repo_url">https://github.com/flipphoneguy/totp_app</string>
