@@ -106,6 +106,64 @@ public class FlipUiTest {
         assertEquals(AddActivity.class.getName(), next.getComponent().getClassName());
     }
 
+    @Test public void firstRunAlsoExposesAddAndOptionsAsNonDpadActions() {
+        MainActivity activity = start(MainActivity.class);
+        View window = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(window, true);
+        View add = activity.findViewById(R.id.soft_left);
+        View options = activity.findViewById(R.id.soft_right);
+        assertTrue(add.isClickable());
+        assertTrue(options.isClickable());
+        assertFalse(add.isFocusable());
+        assertFalse(options.isFocusable());
+        assertEquals(android.widget.Button.class.getName(),
+                options.createAccessibilityNodeInfo().getClassName().toString());
+
+        VaultSafetyTest.setWindowFocus(window, false);
+        add.performClick();
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+
+        VaultSafetyTest.setWindowFocus(window, true);
+        assertTrue(options.performClick());
+        AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(prompt.isShowing());
+        assertEquals(activity.getString(R.string.btn_settings), prompt.getListView().getItemAtPosition(0));
+        prompt.dismiss();
+        ShadowLooper.idleMainLooper();
+
+        VaultSafetyTest.setWindowFocus(window, true);
+        assertTrue(add.performClick());
+        Intent next = Shadows.shadowOf(activity).getNextStartedActivity();
+        assertNotNull(next);
+        assertEquals(AddActivity.class.getName(), next.getComponent().getClassName());
+    }
+
+    @Test public void filledPrimaryActionLabelHasContrastInEveryState() {
+        Context context = RuntimeEnvironment.getApplication();
+        android.content.res.ColorStateList labels = context.getColorStateList(R.color.primary_action_text);
+        int enabled = android.R.attr.state_enabled;
+        int focused = android.R.attr.state_focused;
+        int pressed = android.R.attr.state_pressed;
+        int[][] states = {{enabled}, {enabled, focused}, {enabled, pressed}, {-enabled}};
+        int[] backgrounds = {R.color.btn_normal, R.color.btn_focused, R.color.btn_pressed, R.color.btn_disabled};
+        for (int i = 0; i < backgrounds.length; i++) {
+            double a = relativeLuminance(labels.getColorForState(states[i], labels.getDefaultColor()));
+            double b = relativeLuminance(context.getColor(backgrounds[i]));
+            assertTrue("label contrast at state " + i, (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5);
+        }
+    }
+
+    private static double relativeLuminance(int color) {
+        return .2126 * linearChannel(android.graphics.Color.red(color))
+                + .7152 * linearChannel(android.graphics.Color.green(color))
+                + .0722 * linearChannel(android.graphics.Color.blue(color));
+    }
+
+    private static double linearChannel(int value) {
+        double c = value / 255.0;
+        return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+    }
+
     // Legacy Robolectric Paint uses the same 41 px metrics for every font size.
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test public void listShowsAtLeastFourAccountsAndOnlyTheListIsAStop() throws Exception {

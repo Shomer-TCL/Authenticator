@@ -8,9 +8,13 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.AdapterView;
+import android.widget.Button;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -71,6 +75,8 @@ public class MainActivity extends Activity {
         recoveryMessage = findViewById(R.id.vault_recovery_message);
         recoveryAction = findViewById(R.id.vault_recovery_action);
         recoveryAction.setOnClickListener(v -> recoverVault());
+        installSoftAction(R.id.soft_left, this::performLeftAction);
+        installSoftAction(R.id.soft_right, this::showOptions);
         if (savedInstanceState != null) {
             unlockPending = savedInstanceState.getBoolean(STATE_UNLOCK_PENDING);
             automaticUnlockOffered = savedInstanceState.getBoolean(STATE_UNLOCK_OFFERED);
@@ -128,7 +134,7 @@ public class MainActivity extends Activity {
         }
         if (leftPress.handle(event, hasWindowFocus() && !isFinishing() &&
                 (vaultState.recovery() || vaultState.readable()),
-                vaultState.recovery() ? this::finish : this::openAdd)) return true;
+                this::performLeftAction)) return true;
         if (vaultState.recovery()) {
             if (Dpad.isOk(event.getKeyCode())) return handleRecoveryKey(event);
             return super.dispatchKeyEvent(event);
@@ -226,7 +232,44 @@ public class MainActivity extends Activity {
         trackAccountDialog(d);
     }
 
+    private void performLeftAction() {
+        if (vaultState.recovery()) finish();
+        else openAdd();
+    }
+
+    private void installSoftAction(int id, Runnable action) {
+        TextView label = findViewById(id);
+        ViewGroup.LayoutParams size = label.getLayoutParams();
+        size.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        label.setLayoutParams(size);
+        label.setGravity((label.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
+        label.setOnClickListener(tapped -> {
+            if (tapped.isClickable() && resumed && hasWindowFocus() && !isFinishing()) {
+                action.run();
+            }
+        });
+        // Expose the same visible actions to touch and accessibility, without
+        // creating new D-pad stops or changing physical key ownership.
+        label.setFocusable(false);
+        label.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                if (host.isClickable()) info.setClassName(Button.class.getName());
+            }
+        });
+        setSoftActionAvailable(id, false);
+    }
+
+    private void setSoftActionAvailable(int id, boolean available) {
+        View label = findViewById(id);
+        label.setClickable(available);
+        label.setImportantForAccessibility(available
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
     private void updateSoftBar() {
+        setSoftActionAvailable(R.id.soft_left, vaultState.recovery() || vaultState.readable());
+        setSoftActionAvailable(R.id.soft_right, vaultState.readable());
         if (vaultState.recovery()) {
             SoftKeys.label(this, R.string.soft_back,
                     vaultState == VaultPresentation.State.LOCKED ? R.string.soft_unlock : R.string.vault_retry, 0);
