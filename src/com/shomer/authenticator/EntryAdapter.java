@@ -10,6 +10,7 @@ import android.widget.TextView;
 import com.shomer.authenticator.dpad.RowHighlight;
 
 import java.util.List;
+import java.util.Locale;
 
 public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
@@ -45,8 +46,7 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
         String displayName = e.name == null ? "?" : e.name;
         h.name.setText(displayName);
-        h.avatar.setText(displayName.isEmpty() ? "?"
-                : displayName.substring(0, displayName.offsetByCodePoints(0, 1)).toUpperCase());
+        h.avatar.setText(AccountBadge.firstLetter(displayName, Locale.getDefault()));
 
         // Format code as "123 456"
         final long now = displayTimeMillis();
