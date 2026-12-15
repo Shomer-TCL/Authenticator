@@ -92,6 +92,7 @@ public class AddActivity extends Activity {
             requestPermissions(new String[]{ Manifest.permission.CAMERA }, REQ_PERM_CAMERA);
             return;
         }
+        boolean beganLaunch = false;
         try {
             File dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
             if (dir == null) dir = getCacheDir();
@@ -101,8 +102,11 @@ public class AddActivity extends Activity {
             i.putExtra(MediaStore.EXTRA_OUTPUT, pendingPhotoUri);
             i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             App.beginSubIntent();
+            beganLaunch = true;
             startActivityForResult(i, REQ_CAMERA);
         } catch (Exception e) {
+            if (beganLaunch) App.endSubIntent();
+            pendingPhotoUri = null;
             Toast.makeText(this, "Camera not available: " + e.getMessage(),
                 Toast.LENGTH_LONG).show();
         }

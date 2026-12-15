@@ -321,6 +321,37 @@ public class FlipUiTest {
         assertFalse(a.isFinishing());
     }
 
+    public static class AddWithoutCameraApp extends AddActivity {
+        int attempts;
+
+        @Override public void startActivityForResult(Intent intent, int requestCode) {
+            assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, intent.getAction());
+            assertNotNull(intent.getParcelableExtra(android.provider.MediaStore.EXTRA_OUTPUT));
+            attempts++;
+            throw new android.content.ActivityNotFoundException("No camera app");
+        }
+    }
+
+    @Test public void failedCameraLaunchUnwindsOnlyItsOwnedPendingRequest() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication())
+                .grantPermissions(android.Manifest.permission.CAMERA);
+        AddWithoutCameraApp activity = start(AddWithoutCameraApp.class);
+        int before = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
+        App.beginSubIntent();
+        try {
+            assertTrue(activity.findViewById(R.id.card_camera).performClick());
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, activity.attempts);
+            assertEquals(before + 1, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+            assertNull(ReflectionHelpers.getField(activity, "pendingPhotoUri"));
+            assertTrue(ShadowToast.getTextOfLatestToast().contains("Camera not available"));
+            assertFalse(activity.isFinishing());
+        } finally {
+            // Restore test state even on the old failing implementation.
+            ReflectionHelpers.setStaticField(App.class, "sSubIntents", before);
+        }
+    }
+
     @Test public void addManualFormAndSaveLabelSurviveRecreation() {
         org.robolectric.android.controller.ActivityController<AddActivity> controller =
                 Robolectric.buildActivity(AddActivity.class).setup();
