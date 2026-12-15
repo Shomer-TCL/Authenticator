@@ -547,11 +547,13 @@ public class MainActivity extends Activity {
         for (TotpEntry entry : entries) shown.add(new TotpEntry(entry.name, entry.seed));
         final String[] names = new String[shown.size()];
         for (int i = 0; i < shown.size(); i++) names[i] = shown.get(i).name;
+        final String[] labels = RemoveLabels.disambiguate(names,
+                (name, position, count) -> getString(R.string.remove_duplicate_name_label, name, position, count));
         final boolean[] checked = new boolean[shown.size()];
 
         AlertDialog d = new AlertDialog.Builder(this)
             .setTitle(R.string.btn_remove)
-            .setMultiChoiceItems(names, checked,
+            .setMultiChoiceItems(labels, checked,
                 new DialogInterface.OnMultiChoiceClickListener() {
                     @Override public void onClick(DialogInterface d, int which, boolean b) {
                         checked[which] = b;
