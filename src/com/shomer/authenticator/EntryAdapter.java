@@ -45,13 +45,22 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
         String displayName = e.name == null ? "?" : e.name;
         h.name.setText(displayName);
-        h.avatar.setText(displayName.isEmpty() ? "?" : displayName.substring(0, 1).toUpperCase());
+        h.avatar.setText(displayName.isEmpty() ? "?"
+                : displayName.substring(0, displayName.offsetByCodePoints(0, 1)).toUpperCase());
 
         // Format code as "123 456"
         final long now = displayTimeMillis();
         String c = TotpGenerator.codeAt(e.seed, now);
-        if (TotpGenerator.isGeneratedCode(c)) c = c.substring(0, 3) + " " + c.substring(3);
+        boolean available = TotpGenerator.isGeneratedCode(c);
+        if (available) c = c.substring(0, 3) + " " + c.substring(3);
         h.code.setText(c);
+        h.code.setContentDescription(available ? null : getContext().getString(R.string.code_unavailable));
+
+        h.seconds.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
+        if (!available) {
+            h.seconds.setContentDescription(null);
+            return convertView;
+        }
 
         int rem = TotpGenerator.secondsRemainingAt(now);
         h.seconds.setRemaining(rem, TotpGenerator.period());

@@ -9,6 +9,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.Collections;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -97,6 +103,71 @@ public class BackupFlowTest {
         assertEquals(activity.getString(R.string.backup_export_restart),
                 ShadowToast.getTextOfLatestToast());
         assertNull(ReflectionHelpers.getField(activity, "pendingExportPw"));
+    }
+
+    @Test public void emptyAndDuplicateBackupsDontRewriteTheExistingVault() throws Exception {
+        ScreensShotTest.seed(1);
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        File vault = new File(activity.getFilesDir(), "entries.enc");
+        byte[] before = Files.readAllBytes(vault.toPath());
+        String duplicate = JsonCodec.serialize(EntryStore.load(activity));
+        merge(activity, duplicate);
+        assertEquals(activity.getString(R.string.backup_no_new_accounts), ShadowToast.getTextOfLatestToast());
+        assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
+
+        merge(activity, JsonCodec.serialize(Collections.emptyList()));
+        assertEquals(activity.getString(R.string.backup_no_accounts), ShadowToast.getTextOfLatestToast());
+        assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
+        assertEquals(1, EntryStore.load(activity).size());
+    }
+
+    @Test public void backupReportsUnparseableDataSeparatelyAndStillImportsSupportedBackup() throws Exception {
+        ScreensShotTest.seed(1);
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        File vault = new File(activity.getFilesDir(), "entries.enc");
+        byte[] before = Files.readAllBytes(vault.toPath());
+        merge(activity, "not a backup");
+        assertEquals(activity.getString(R.string.backup_format_unreadable), ShadowToast.getTextOfLatestToast());
+        assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
+
+        String valid = JsonCodec.serialize(Collections.singletonList(
+                new TotpEntry("Synthetic additional account", "JBSWY3DPEHPK3PXP")));
+        merge(activity, valid);
+        assertEquals(activity.getResources().getQuantityString(R.plurals.backup_imported, 1, 1),
+                ShadowToast.getTextOfLatestToast());
+        assertEquals(2, EntryStore.load(activity).size());
+    }
+
+    @Test public void decryptedBackupDoesNotCallUnreadableVaultAWrongPassword() throws Exception {
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        File vault = new File(activity.getFilesDir(), "entries.enc");
+        byte[] unreadable = "synthetic unavailable vault".getBytes(StandardCharsets.UTF_8);
+        Files.write(vault.toPath(), unreadable);
+        char[] password = "synthetic-backup-fixture".toCharArray();
+        try {
+            ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
+                    ReflectionHelpers.ClassParameter.from(String.class, "not an encrypted backup"),
+                    ReflectionHelpers.ClassParameter.from(char[].class, password));
+            assertEquals(activity.getString(R.string.backup_unlock_failed),
+                    ShadowToast.getTextOfLatestToast());
+
+            String json = JsonCodec.serialize(Collections.singletonList(
+                    new TotpEntry("Synthetic account", "JBSWY3DPEHPK3PXP")));
+            String wire = CryptoUtil.encryptWithPassword(json, password);
+            ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
+                    ReflectionHelpers.ClassParameter.from(String.class, wire),
+                    ReflectionHelpers.ClassParameter.from(char[].class, password));
+            assertEquals(activity.getString(R.string.backup_vault_write_failed),
+                    ShadowToast.getTextOfLatestToast());
+            assertArrayEquals(unreadable, Files.readAllBytes(vault.toPath()));
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+    private static void merge(PickerSettings activity, String json) {
+        ReflectionHelpers.callInstanceMethod(activity, "mergeImported",
+                ReflectionHelpers.ClassParameter.from(String.class, json));
     }
 
     private static EditText findInput(View view) {

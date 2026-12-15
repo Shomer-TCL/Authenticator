@@ -76,7 +76,7 @@ public class SettingsActivity extends Activity {
             i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
             startActivityForResult(i, REQ_SET_PW);
         } else {
-            // Verify before disabling
+            // Ask for explicit confirmation before disabling
             SoftKeys.wire(new AlertDialog.Builder(this)
                 .setTitle("Disable password?")
                 .setMessage("Accounts stay encrypted on disk, but the password prompt will no longer be required. Continue?")
@@ -234,52 +234,70 @@ public class SettingsActivity extends Activity {
     }
 
     private void doImport(final Uri uri) {
-        try {
-            String content;
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                content = EntryStore.readAll(in);
-            }
-            if (CryptoUtil.isPasswordEncrypted(content)) {
-                final String wire = content;
-                promptPassword("Backup password", new PwCallback() {
-                    @Override public void onPassword(char[] pw) {
-                        try {
-                            String json = CryptoUtil.decryptWithPassword(wire, pw);
-                            mergeImported(json);
-                        } catch (Exception e) {
-                            Toast.makeText(SettingsActivity.this,
-                                "Wrong password or corrupt file.",
-                                Toast.LENGTH_LONG).show();
-                        }
-                    }
-                });
-            } else {
-                mergeImported(content);
-            }
+        final String content;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.IOException("No input stream");
+            content = EntryStore.readAll(in);
         } catch (Exception e) {
-            Toast.makeText(this, "Import failed: " + e.getMessage(),
-                Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.backup_file_unreadable, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (CryptoUtil.isPasswordEncrypted(content)) {
+            promptPassword("Backup password", pw -> importEncryptedBackup(content, pw));
+        } else {
+            mergeImported(content);
         }
     }
 
-    private void mergeImported(String json) throws Exception {
-        List<TotpEntry> incoming = JsonCodec.parse(json);
-        List<TotpEntry> existing = EntryStore.load(this);
-        // Avoid exact duplicates (name+seed)
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (TotpEntry e : existing) seen.add(e.name + "\u0001" + e.seed);
-        int added = 0;
-        for (TotpEntry e : incoming) {
-            String k = e.name + "\u0001" + e.seed;
-            if (!seen.contains(k)) {
-                existing.add(e);
-                seen.add(k);
-                added++;
-            }
+    private void importEncryptedBackup(String wire, char[] password) {
+        final String json;
+        try {
+            json = CryptoUtil.decryptWithPassword(wire, password);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_unlock_failed, Toast.LENGTH_LONG).show();
+            return;
         }
-        EntryStore.save(this, existing);
-        Toast.makeText(this, "Imported " + added + " new entries.",
-            Toast.LENGTH_SHORT).show();
+        mergeImported(json);
+    }
+
+    private void mergeImported(String json) {
+        final List<TotpEntry> incoming;
+        try {
+            // Keep compatibility with the existing backup parser and formats.
+            incoming = JsonCodec.parse(json);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_format_unreadable, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (incoming.isEmpty()) {
+            Toast.makeText(this, R.string.backup_no_accounts, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        try {
+            List<TotpEntry> existing = EntryStore.load(this);
+            // Keep the existing duplicate policy.
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (TotpEntry e : existing) seen.add(e.name + "\u0001" + e.seed);
+            int added = 0;
+            for (TotpEntry e : incoming) {
+                if (seen.add(e.name + "\u0001" + e.seed)) {
+                    existing.add(e);
+                    added++;
+                }
+            }
+            if (added == 0) {
+                Toast.makeText(this, R.string.backup_no_new_accounts, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            EntryStore.save(this, existing);
+            Toast.makeText(this, getResources().getQuantityString(R.plurals.backup_imported, added, added),
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_vault_write_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     // ── Password prompt ────────────────────────────────────────────────────

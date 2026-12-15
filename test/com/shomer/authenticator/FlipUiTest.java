@@ -259,6 +259,49 @@ public class FlipUiTest {
         assertEquals(TotpGenerator.code(replacementSeed), clipboard.getPrimaryClip().getItemAt(0).getText());
     }
 
+    @Test public void removeRequiresAnExplicitSelectionBeforeDelete() throws Exception {
+        ScreensShotTest.seed(2);
+        MainActivity activity = start(MainActivity.class);
+        ReflectionHelpers.callInstanceMethod(activity, "showRemoveDialog");
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        View delete = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        ListView list = dialog.getListView();
+        assertTrue(dialog.isShowing());
+        assertFalse(delete.isEnabled());
+        assertEquals(2, EntryStore.load(activity).size());
+
+        list.performItemClick(new View(activity), 0, list.getItemIdAtPosition(0));
+        assertTrue(delete.isEnabled());
+        list.performItemClick(new View(activity), 0, list.getItemIdAtPosition(0));
+        assertFalse(delete.isEnabled());
+        assertEquals(2, EntryStore.load(activity).size());
+        dialog.dismiss();
+    }
+
+    @Test public void reusedRowHidesCountdownOnlyForUnavailableCodesAndKeepsWholeInitial() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        String initial = new String(Character.toChars(0x1F321));
+        EntryAdapter adapter = new EntryAdapter(ctx, java.util.Arrays.asList(
+                new TotpEntry(initial + " Synthetic unavailable", "not a valid seed!"),
+                new TotpEntry("Synthetic available", "JBSWY3DPEHPK3PXP")),
+                new com.shomer.authenticator.dpad.RowHighlight());
+        android.widget.FrameLayout parent = new android.widget.FrameLayout(ctx);
+        View row = adapter.getView(0, null, parent);
+        TextView avatar = row.findViewById(R.id.avatar);
+        TextView code = row.findViewById(R.id.code);
+        TextView countdown = row.findViewById(R.id.seconds);
+        assertEquals(initial, avatar.getText().toString());
+        assertEquals(ctx.getString(R.string.code_unavailable), code.getContentDescription());
+        assertEquals(View.INVISIBLE, countdown.getVisibility());
+        assertNull(countdown.getContentDescription());
+
+        adapter.getView(1, row, parent);
+        assertEquals("S", avatar.getText().toString());
+        assertNull(code.getContentDescription());
+        assertEquals(View.VISIBLE, countdown.getVisibility());
+        assertNotNull(countdown.getContentDescription());
+    }
+
     @Test public void invalidLegacyAccountDoesNotCopyAPlaceholder() throws Exception {
         ScreensShotTest.seed(1);
         EntryStore.save(RuntimeEnvironment.getApplication(),

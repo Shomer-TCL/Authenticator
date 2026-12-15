@@ -510,10 +510,13 @@ public class MainActivity extends Activity {
                 new DialogInterface.OnMultiChoiceClickListener() {
                     @Override public void onClick(DialogInterface d, int which, boolean b) {
                         checked[which] = b;
+                        ((AlertDialog) d).getButton(AlertDialog.BUTTON_POSITIVE)
+                                .setEnabled(hasCheckedAccount(checked));
                     }
                 })
             .setPositiveButton(R.string.btn_delete, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
+                    if (!hasCheckedAccount(checked)) return;
                     try {
                         if (!EntryStore.removeIfUnchanged(MainActivity.this, shown, checked)) {
                             Toast.makeText(MainActivity.this, R.string.vault_changed_before_remove,
@@ -527,6 +530,12 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton(R.string.btn_cancel, null)
             .show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         trackAccountDialog(d);
+    }
+
+    private static boolean hasCheckedAccount(boolean[] checked) {
+        for (boolean selected : checked) if (selected) return true;
+        return false;
     }
 }
