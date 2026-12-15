@@ -95,6 +95,8 @@ public class FlipUiTest {
         assertEquals(AddActivity.class.getName(), next.getComponent().getClassName());
     }
 
+    // Legacy Robolectric Paint uses the same 41 px metrics for every font size.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test public void listShowsAtLeastFourAccountsAndOnlyTheListIsAStop() throws Exception {
         ScreensShotTest.seed(6);
         MainActivity a = start(MainActivity.class);
@@ -325,11 +327,44 @@ public class FlipUiTest {
         PasswordActivity a = Robolectric.buildActivity(PasswordActivity.class, i).setup().get();
         assertEquals("Back", text(a, R.id.soft_left));
         assertEquals("Save", text(a, R.id.soft_center));
-        // OK with empty fields shows an error rather than saving
-        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        layout240(a);
+        View decor = a.getWindow().getDecorView();
+        View password = a.findViewById(R.id.edit_password);
+        VaultSafetyTest.setWindowFocus(decor, true);
+        assertTrue(password.requestFocus());
+        assertSame(password, decor.findFocus());
+        // Robolectric tracks Activity focus separately from real view-tree focus.
+        Shadows.shadowOf(a).setCurrentFocus(password);
+        assertSame(password, a.getCurrentFocus());
+        TextView error = a.findViewById(R.id.error_text);
+
+        // An unpaired release must not submit even when a password field has focus.
+        assertNotEquals(View.VISIBLE, error.getVisibility());
+        assertTrue(decor.dispatchKeyEvent(passwordOk(10, KeyEvent.ACTION_UP)));
+        assertNotEquals(View.VISIBLE, error.getVisibility());
+
+        assertTrue(decor.dispatchKeyEvent(passwordOk(30, KeyEvent.ACTION_DOWN)));
+        VaultSafetyTest.setWindowFocus(decor, false);
+        VaultSafetyTest.setWindowFocus(decor, true);
+        // Keep the same target so only forgetting the old press prevents submission.
+        assertTrue(password.requestFocus());
+        assertSame(password, decor.findFocus());
+        // Robolectric tracks Activity focus separately from real view-tree focus.
+        Shadows.shadowOf(a).setCurrentFocus(password);
+        assertSame(password, a.getCurrentFocus());
+        assertTrue(decor.dispatchKeyEvent(passwordOk(30, KeyEvent.ACTION_UP)));
+        assertNotEquals(View.VISIBLE, error.getVisibility());
+
+        // A complete OK gesture still submits and validates empty fields.
+        assertTrue(decor.dispatchKeyEvent(passwordOk(50, KeyEvent.ACTION_DOWN)));
+        assertTrue(decor.dispatchKeyEvent(passwordOk(50, KeyEvent.ACTION_UP)));
         assertFalse(a.isFinishing());
         assertTrue(text(a, R.id.error_text).length() > 0);
         press(a, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.isFinishing());
+    }
+    private static KeyEvent passwordOk(long down, int action) {
+        return new KeyEvent(down, down + (action == KeyEvent.ACTION_UP ? 10 : 0), action,
+                KeyEvent.KEYCODE_DPAD_CENTER, 0, 0, 3, 7, 0, InputDevice.SOURCE_KEYBOARD);
     }
 }
