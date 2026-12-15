@@ -186,9 +186,7 @@ public class SettingsActivity extends Activity {
         try {
             List<TotpEntry> entries = EntryStore.load(this);
             String json = JsonCodec.serialize(entries);
-            OutputStream os = getContentResolver().openOutputStream(uri);
-            os.write(json.getBytes("UTF-8"));
-            os.close();
+            PlainExportOutput.write(getContentResolver().openOutputStream(uri), json);
             Toast.makeText(this, "Exported " + entries.size() + " entries.",
                 Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
