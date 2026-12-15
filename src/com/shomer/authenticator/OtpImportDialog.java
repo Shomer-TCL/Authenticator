@@ -12,7 +12,7 @@ final class OtpImportDialog {
 
     static AlertDialog show(Activity activity, TotpEntry entry, final Runnable onConfirm) {
         AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("Add authenticator account?")
+                .setTitle(R.string.import_confirm_title)
                 .setMessage(entry.name)
                 .setNegativeButton(R.string.btn_cancel, null)
                 .setPositiveButton(R.string.soft_add, new DialogInterface.OnClickListener() {

@@ -67,6 +67,7 @@
     <string name="soft_unlock">Unlock</string>
     <string name="soft_set">Set</string>
     <string name="opt_copy_code">Copy code</string>
+    <string name="opt_copy_named_code">Copy code for %1$s</string>
     <string name="options_title">Options</string>
     <string name="vault_changed_before_remove">Accounts changed. No accounts were removed. Open Remove again.</string>
     <string name="vault_save_failed">Could not save changes to the vault.</string>
@@ -75,5 +76,14 @@
     <string name="vault_unreadable_title">Could not open the vault</string>
     <string name="vault_unreadable_message">Accounts were not changed. Retry to check again, or go Back.</string>
     <string name="vault_unlock_failed">Could not open the unlock screen. Try Unlock again, or go Back.</string>
+    <string name="code_unavailable">Could not generate a code for this account.</string>
+    <string name="vault_enable_password_failed">Could not enable the password. Check the vault and try again.</string>
+    <string name="vault_password_or_read_failed">Wrong password or unreadable vault. Accounts were not changed.</string>
+    <string name="import_invalid_qr">Could not import this QR code. This app supports 6-digit SHA-1 TOTP codes that change every 30 seconds.</string>
+    <string name="import_invalid_link">Could not import this link. This app supports 6-digit SHA-1 TOTP codes that change every 30 seconds.</string>
+    <string name="import_confirm_title">Add authenticator account?</string>
+    <string name="import_already_pending">Another account is waiting to be reviewed. Review it, then open this link again.</string>
+    <string name="import_added">Account added.</string>
+    <string name="import_save_failed">Could not save the account.</string>
     <string name="vault_retry">Retry</string>
 </resources>

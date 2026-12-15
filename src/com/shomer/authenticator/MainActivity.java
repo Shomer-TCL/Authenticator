@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,7 +24,6 @@ import java.util.List;
 
 public class MainActivity extends Activity {
 
-    private static final String CODE_UNAVAILABLE = "Could not generate a code for this account.";
     private static final int REQ_UNLOCK   = 100;
     private static final String STATE_UNLOCK_PENDING = "unlock_pending";
     private static final String STATE_UNLOCK_OFFERED = "unlock_offered";
@@ -189,11 +189,15 @@ public class MainActivity extends Activity {
     /** Right soft key: everything that used to be an on-screen button. */
     void showOptions() {
         if (!vaultState.readable()) return;
-        final TotpEntry current = selectedEntry();
+        boolean noSelection = listView.getSelectedItemPosition() == AdapterView.INVALID_POSITION;
+        final TotpEntry current = noSelection
+                ? visibleEntryAt(listView.getChildAt(0), listView.getFirstVisiblePosition())
+                : selectedEntry();
         final List<String> labels = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
         if (current != null && TotpGenerator.isGeneratedCode(TotpGenerator.code(current.seed))) {
-            labels.add(getString(R.string.opt_copy_code));
+            labels.add(noSelection ? getString(R.string.opt_copy_named_code, current.name)
+                    : getString(R.string.opt_copy_code));
             actions.add(new Runnable() { @Override public void run() { copyCode(current); } });
         }
         if (vaultState.readable() && !entries.isEmpty()) {
@@ -265,7 +269,7 @@ public class MainActivity extends Activity {
         if (!isCurrentCard(e)) return;
         String c = TotpGenerator.code(e.seed);
         if (!TotpGenerator.isGeneratedCode(c)) {
-            Toast.makeText(this, CODE_UNAVAILABLE, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.code_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
         android.content.ClipboardManager cm =
@@ -284,19 +288,23 @@ public class MainActivity extends Activity {
         Uri data = intent == null ? null : intent.getData();
         if (data != null && Intent.ACTION_VIEW.equals(intent.getAction())
                 && "otpauth".equalsIgnoreCase(data.getScheme())) {
-            pendingImport = data.toString();
             // Don't retain the URI (which contains the seed) in this activity's
             // intent or accidentally reprocess it on recreation.
             intent.setData(null);
+            if (pendingImport == null) {
+                pendingImport = data.toString();
+            } else {
+                Toast.makeText(this, R.string.import_already_pending, Toast.LENGTH_LONG).show();
+            }
         }
     }
 
     private void confirmPendingImport() {
-        if (!vaultState.readable() || pendingImport == null || importDialog != null) return;
+        if (!resumed || isFinishing() || !vaultState.readable() || pendingImport == null || importDialog != null) return;
         final TotpEntry entry = OtpAuthUri.parse(pendingImport);
         pendingImport = null;
         if (entry == null) {
-            Toast.makeText(this, "Invalid or unsupported authenticator link.",
+            Toast.makeText(this, R.string.import_invalid_link,
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -307,16 +315,19 @@ public class MainActivity extends Activity {
                     updated.add(entry);
                     EntryStore.save(MainActivity.this, updated);
                     reload();
-                    Toast.makeText(MainActivity.this, "Account added.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, R.string.import_added, Toast.LENGTH_SHORT).show();
                 } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Could not save the account.",
+                    Toast.makeText(MainActivity.this, R.string.import_save_failed,
                             Toast.LENGTH_LONG).show();
                 }
             }
         });
         importDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override public void onDismiss(DialogInterface dialog) {
-                if (importDialog == dialog) importDialog = null;
+                if (importDialog == dialog) {
+                    importDialog = null;
+                    confirmPendingImport();
+                }
             }
         });
     }
@@ -450,7 +461,7 @@ public class MainActivity extends Activity {
             builder.setMessage(codeDialogMessage(code, now))
                 .setPositiveButton("Copy", (dialog, which) -> copyCode(e));
         } else {
-            builder.setMessage(CODE_UNAVAILABLE);
+            builder.setMessage(R.string.code_unavailable);
         }
         trackAccountDialog(builder.show());
         if (TotpGenerator.isGeneratedCode(code)) codeDialogEntry = e;
@@ -474,7 +485,7 @@ public class MainActivity extends Activity {
         long now = codeDialogTimeMillis();
         String code = TotpGenerator.codeAt(codeDialogEntry.seed, now);
         boolean available = TotpGenerator.isGeneratedCode(code);
-        accountDialog.setMessage(available ? codeDialogMessage(code, now) : CODE_UNAVAILABLE);
+        accountDialog.setMessage(available ? codeDialogMessage(code, now) : getString(R.string.code_unavailable));
         accountDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(available);
     }
 

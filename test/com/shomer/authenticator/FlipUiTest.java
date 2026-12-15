@@ -135,6 +135,33 @@ public class FlipUiTest {
         assertEquals("Google", ((TextView) accounts.getSelectedView().findViewById(R.id.name)).getText());
     }
 
+    @Test public void unhighlightedOptionsNamesTheFirstVisibleAccountAndKeepsItExplicit() throws Exception {
+        ScreensShotTest.seed(3);
+        MainActivity activity = start(MainActivity.class);
+        layout240(activity);
+        View window = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(window, true);
+        Object root = ReflectionHelpers.callInstanceMethod(window, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, true));
+        ListView accounts = activity.findViewById(R.id.totp_list);
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+        assertEquals(ListView.INVALID_POSITION, accounts.getSelectedItemPosition());
+        View first = accounts.getChildAt(0);
+        assertNotNull(first);
+        assertTrue(first.isShown());
+        String name = ((TextView) first.findViewById(R.id.name)).getText().toString();
+
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "unchanged"));
+        activity.showOptions();
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertEquals(activity.getString(R.string.opt_copy_named_code, name),
+                dialog.getListView().getItemAtPosition(0));
+        assertEquals("unchanged", clipboard.getPrimaryClip().getItemAt(0).getText());
+        dialog.dismiss();
+    }
+
     @Test public void optionsMenuOnRightSoftKeyClosesOnLeft() throws Exception {
         ScreensShotTest.seed(3);
         MainActivity a = start(MainActivity.class);

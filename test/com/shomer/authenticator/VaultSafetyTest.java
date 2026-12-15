@@ -26,6 +26,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowToast;
 import org.robolectric.shadows.ShadowViewRootImpl;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.util.ReflectionHelpers;
@@ -222,6 +223,57 @@ public class VaultSafetyTest {
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         ShadowLooper.idleMainLooper();
         assertEquals(2, EntryStore.load(context).size());
+    }
+
+    @Test public void pausedBurstKeepsFirstPendingImportAndReportsOverflow() throws Exception {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        controller.pause();
+        Intent first = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK));
+        Intent second = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK.replace(":Account", ":Later")));
+        activity.onNewIntent(first);
+        activity.onNewIntent(second);
+        assertNull(first.getData());
+        assertNull(second.getData());
+        assertEquals(activity.getString(R.string.import_already_pending), ShadowToast.getTextOfLatestToast());
+
+        controller.resume();
+        ShadowLooper.idleMainLooper();
+        AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(prompt.isShowing());
+        assertEquals(OtpAuthUri.parse(LINK).name,
+                ((TextView) prompt.findViewById(android.R.id.message)).getText().toString());
+        assertTrue(EntryStore.load(context).isEmpty());
+        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(EntryStore.load(context).isEmpty());
+    }
+
+    @Test public void pendingImportAppearsAfterExistingPromptWithoutAnotherResume() throws Exception {
+        Intent first = new Intent(Intent.ACTION_VIEW, Uri.parse(LINK));
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class, first).setup().get();
+        ShadowLooper.idleMainLooper();
+        AlertDialog original = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(original.isShowing());
+        String next = LINK.replace(":Account", ":Later");
+        Intent second = new Intent(Intent.ACTION_VIEW, Uri.parse(next));
+        // Simulate an already queued delivery while the first modal owns the window.
+        // This is not an assertion about Android's real onNewIntent lifecycle.
+        activity.onNewIntent(second);
+        assertNull(second.getData());
+        assertSame(original, ShadowDialog.getLatestDialog());
+
+        original.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotSame(original, prompt);
+        assertTrue(prompt.isShowing());
+        assertEquals(OtpAuthUri.parse(next).name,
+                ((TextView) prompt.findViewById(android.R.id.message)).getText().toString());
+        assertTrue(EntryStore.load(context).isEmpty());
+        prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertTrue(EntryStore.load(context).isEmpty());
     }
 
     @Test public void unreadableReopenShowsRecoveryRatherThanNoAccountsAndDoesNotWrite()

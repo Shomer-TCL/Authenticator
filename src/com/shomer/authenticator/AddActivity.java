@@ -182,7 +182,7 @@ public class AddActivity extends Activity {
                     "Detected raw seed — enter a name and Save.",
                     Toast.LENGTH_LONG).show();
             } else {
-                Toast.makeText(this, "QR code is invalid or uses unsupported OTP settings.",
+                Toast.makeText(this, R.string.import_invalid_qr,
                         Toast.LENGTH_LONG).show();
             }
             return;

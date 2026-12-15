@@ -89,7 +89,7 @@ public class PasswordActivity extends Activity {
                 setResult(RESULT_OK);
                 finish();
             } catch (Exception e) {
-                showErr(err, "Could not enable the password. Check the vault and try again.");
+                showErr(err, getString(R.string.vault_enable_password_failed));
             } finally {
                 Arrays.fill(password, '\0');
             }
@@ -102,7 +102,7 @@ public class PasswordActivity extends Activity {
             setResult(RESULT_OK);
             finish();
         } catch (Exception e) {
-            showErr(err, "Wrong password or unreadable vault. Accounts were not changed.");
+            showErr(err, getString(R.string.vault_password_or_read_failed));
         } finally {
             Arrays.fill(password, '\0');
         }
