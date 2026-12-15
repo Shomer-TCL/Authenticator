@@ -324,7 +324,14 @@ public class FlipUiTest {
             assertEquals(c.getSimpleName(), "Back", text(a, R.id.soft_left));
             View back = a.findViewById(R.id.btn_back);
             assertTrue(c.getSimpleName(), back == null || back.getVisibility() != View.VISIBLE);
-            press(a, KeyEvent.KEYCODE_SOFT_LEFT);
+            VaultSafetyTest.setWindowFocus(a.getWindow().getDecorView(), true);
+            long down = android.os.SystemClock.uptimeMillis();
+            if (c != AddActivity.class) {
+                a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+                assertFalse(c.getSimpleName() + " ignores an orphan release", a.isFinishing());
+            }
+            a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+            a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
             assertTrue(c.getSimpleName() + " finishes on left soft key", a.isFinishing());
         }
     }

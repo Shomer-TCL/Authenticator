@@ -50,10 +50,17 @@ public class InfoActivity extends Activity {
         }
     }
 
+    private final SoftKeys.BackPress backPress = new SoftKeys.BackPress();
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) backPress.clear();
+    }
+
     // Up/Down step the page: next item if it is close, else a fixed scroll.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (SoftKeys.handle(event, new Runnable() { @Override public void run() { finish(); } }, null)) return true;
+        if (backPress.handle(event, hasWindowFocus() && !isFinishing(), this::finish)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }

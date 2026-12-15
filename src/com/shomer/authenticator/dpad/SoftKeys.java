@@ -100,6 +100,25 @@ public final class SoftKeys {
         }
         return d;
     }
+    /** Back-only screens ignore a release inherited from a different window. */
+    public static final class BackPress {
+        private final DialogPress press = new DialogPress();
+        public void clear() { press.clear(); }
+
+        public boolean handle(KeyEvent event, boolean focused, Runnable back) {
+            if (!isLeft(event.getKeyCode())) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) clear();
+                return event.getKeyCode() == KeyEvent.KEYCODE_SOFT_RIGHT;
+            }
+            if (!focused) {
+                clear();
+            } else if (press.release(event)) {
+                back.run();
+            }
+            return true;
+        }
+    }
+
     /** A dialog only accepts a release that started in that same focused window. */
     private static final class DialogPress {
         private boolean armed;
