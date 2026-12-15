@@ -22,6 +22,7 @@ public class InfoActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_info);
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
+        SoftKeys.exposeBackLabel(this);
 
         ((TextView) findViewById(R.id.version_text))
             .setText("v" + App.versionName(this));

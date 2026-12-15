@@ -878,6 +878,33 @@ public class FlipUiTest {
         press(decor, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.isFinishing());
     }
+    @Test public void settingsBackLabelOffersAccessibleClickWithoutExtraDpadFocus() {
+        SettingsActivity activity = start(SettingsActivity.class);
+        layout240(activity);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        View back = activity.findViewById(R.id.soft_left);
+        android.view.accessibility.AccessibilityNodeInfo info = back.createAccessibilityNodeInfo();
+        assertEquals("android.widget.Button", info.getClassName());
+        assertTrue((info.getActions() & android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) != 0);
+        assertFalse(back.isFocusable());
+        assertTrue(back.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null));
+        assertTrue(activity.isFinishing());
+    }
+
+    @Test public void aboutBackLabelOnlyActsInItsActiveWindow() {
+        InfoActivity activity = start(InfoActivity.class);
+        layout240(activity);
+        View decor = activity.getWindow().getDecorView();
+        View back = activity.findViewById(R.id.soft_left);
+        VaultSafetyTest.setWindowFocus(decor, false);
+        assertTrue(back.performClick());
+        assertFalse(activity.isFinishing());
+        VaultSafetyTest.setWindowFocus(decor, true);
+        assertTrue(back.performClick());
+        assertTrue(activity.isFinishing());
+    }
+
     @Test public void visiblePasswordSubmitIsAccessibleWithoutBecomingADpadStop() {
         PasswordActivity activity = start(PasswordActivity.class);
         layout240(activity);

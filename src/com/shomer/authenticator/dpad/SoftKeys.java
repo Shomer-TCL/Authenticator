@@ -3,8 +3,11 @@ package com.shomer.authenticator.dpad;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.TextView;
 
@@ -32,6 +35,26 @@ public final class SoftKeys {
         set((TextView) a.findViewById(R.id.soft_left), left);
         set((TextView) a.findViewById(R.id.soft_center), center);
         set((TextView) a.findViewById(R.id.soft_right), right);
+    }
+
+    /** For plain Back-only screens, offer the visible label without adding a D-pad focus stop. */
+    public static void exposeBackLabel(Activity activity) {
+        TextView label = activity.findViewById(R.id.soft_left);
+        ViewGroup.LayoutParams size = label.getLayoutParams();
+        size.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        label.setLayoutParams(size);
+        label.setGravity((label.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
+        label.setOnClickListener(view -> {
+            if (view.isShown() && view.hasWindowFocus() && !activity.isFinishing()) activity.finish();
+        });
+        label.setFocusable(false);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        label.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
     }
 
     private static void set(TextView v, int res) {

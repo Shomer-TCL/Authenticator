@@ -39,6 +39,7 @@ public class SettingsActivity extends Activity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
+        SoftKeys.exposeBackLabel(this);
 
         swPassword = findViewById(R.id.sw_password);
         swPassword.setChecked(EntryStore.isPasswordEnabled(this));
