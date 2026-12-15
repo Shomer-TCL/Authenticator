@@ -69,11 +69,19 @@ public class PasswordActivity extends Activity {
         EditText pwField2 = findViewById(R.id.edit_password_confirm);
 
         String p1 = pwField.getText().toString();
-        if (p1.isEmpty()) { showErr(err, "Enter a password."); return; }
+        if (p1.isEmpty()) {
+            pwField.requestFocus();
+            showErr(err, "Enter a password.");
+            return;
+        }
 
         if (mode == MODE_SET) {
             String p2 = pwField2.getText().toString();
-            if (!p1.equals(p2)) { showErr(err, "Passwords don't match."); return; }
+            if (!p1.equals(p2)) {
+                pwField2.requestFocus();
+                showErr(err, "Passwords don't match.");
+                return;
+            }
             char[] password = p1.toCharArray();
             try {
                 EntryStore.enablePassword(this, password);

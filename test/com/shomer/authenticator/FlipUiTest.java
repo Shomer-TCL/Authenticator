@@ -524,6 +524,26 @@ public class FlipUiTest {
         press(a, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.isFinishing());
     }
+    @Test public void passwordValidationFocusesTheFieldToCorrect() {
+        Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
+        i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
+        PasswordActivity a = Robolectric.buildActivity(PasswordActivity.class, i).setup().get();
+        layout240(a);
+        View decor = a.getWindow().getDecorView();
+        android.widget.EditText first = a.findViewById(R.id.edit_password);
+        android.widget.EditText confirm = a.findViewById(R.id.edit_password_confirm);
+        View submit = a.findViewById(R.id.btn_unlock);
+
+        assertTrue(confirm.requestFocus());
+        submit.performClick();
+        assertSame(first, decor.findFocus());
+
+        first.setText("synthetic-test-only");
+        submit.performClick();
+        assertSame(confirm, decor.findFocus());
+        assertFalse(a.isFinishing());
+    }
+
     private static KeyEvent passwordOk(long down, int action) {
         return new KeyEvent(down, down + (action == KeyEvent.ACTION_UP ? 10 : 0), action,
                 KeyEvent.KEYCODE_DPAD_CENTER, 0, 0, 3, 7, 0, InputDevice.SOURCE_KEYBOARD);
