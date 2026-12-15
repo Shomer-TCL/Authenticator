@@ -49,10 +49,11 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!resumed || vaultState != VaultPresentation.State.ACCOUNTS) return;
-            long startedAt = System.currentTimeMillis();
+            // Keep the scheduling boundary on the same display clock as the open dialog.
+            long startedAt = codeDialogTimeMillis();
             adapter.notifyDataSetChanged();
             refreshCodeDialog();
-            ui.postDelayed(this, DisplayRefreshDelay.afterRender(startedAt, System.currentTimeMillis()));
+            ui.postDelayed(this, DisplayRefreshDelay.afterRender(startedAt, codeDialogTimeMillis()));
         }
     };
     private boolean unlockPending;
