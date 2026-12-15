@@ -366,7 +366,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static int uniqueAccountPosition(List<TotpEntry> accounts, TotpEntry target) {
+        if (target == null) return -1;
+        int found = -1;
+        for (int i = 0; i < accounts.size(); i++) {
+            TotpEntry entry = accounts.get(i);
+            if (java.util.Objects.equals(entry.name, target.name)
+                    && java.util.Objects.equals(entry.seed, target.seed)) {
+                if (found >= 0) return -1;
+                found = i;
+            }
+        }
+        return found;
+    }
+
     private void reload() {
+        TotpEntry previouslyVisible = selectedEntry();
+        int previousPosition = uniqueAccountPosition(entries, previouslyVisible);
         accountPress.reset();
         recoveryPress.reset();
         ui.removeCallbacks(tick);
@@ -394,7 +410,10 @@ public class MainActivity extends Activity {
         updateSoftBar();
         if (hasAccounts) {
             if (!listView.hasFocus()) listView.requestFocus();
-            if (listView.getSelectedItemPosition() < 0) {
+            int currentPosition = previousPosition < 0 ? -1 : uniqueAccountPosition(entries, previouslyVisible);
+            if (currentPosition >= 0 && listView.getSelectedItemPosition() != currentPosition) {
+                listView.setSelection(currentPosition);
+            } else if (listView.getSelectedItemPosition() < 0) {
                 listView.setSelection(Math.max(0, Math.min(listView.getFirstVisiblePosition(), entries.size() - 1)));
             }
             if (resumed) ui.post(tick);

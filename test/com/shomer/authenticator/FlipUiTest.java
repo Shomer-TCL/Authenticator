@@ -109,6 +109,32 @@ public class FlipUiTest {
         assertEquals("Open", text(a, R.id.soft_center));
     }
 
+    @Test public void accountReloadKeepsTheVisibleSelectionWhenAnEarlierRowIsRemoved() throws Exception {
+        ScreensShotTest.seed(4);
+        MainActivity activity = start(MainActivity.class);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        Object root = ReflectionHelpers.callInstanceMethod(decor, "getViewRootImpl");
+        ReflectionHelpers.callInstanceMethod(root, "ensureTouchModeLocally",
+                ClassParameter.from(boolean.class, false));
+        layout240(activity);
+        ListView accounts = activity.findViewById(R.id.totp_list);
+        assertTrue(accounts.requestFocus());
+        accounts.setSelectionFromTop(1, 0);
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+        assertEquals(1, accounts.getSelectedItemPosition());
+        assertEquals("Google", ((TextView) accounts.getSelectedView().findViewById(R.id.name)).getText());
+
+        List<TotpEntry> stored = EntryStore.load(activity);
+        stored.remove(0);
+        EntryStore.save(activity, stored);
+        ReflectionHelpers.callInstanceMethod(activity, "reload");
+        ReflectionHelpers.callInstanceMethod(accounts, "layoutChildren");
+
+        assertEquals(0, accounts.getSelectedItemPosition());
+        assertEquals("Google", ((TextView) accounts.getSelectedView().findViewById(R.id.name)).getText());
+    }
+
     @Test public void optionsMenuOnRightSoftKeyClosesOnLeft() throws Exception {
         ScreensShotTest.seed(3);
         MainActivity a = start(MainActivity.class);
