@@ -452,19 +452,34 @@ public class FlipUiTest {
         android.widget.EditText name = activity.findViewById(R.id.edit_name);
         android.widget.EditText seed = activity.findViewById(R.id.edit_seed);
 
+        // A release delivered without a down in this window must not submit.
+        assertTrue(seed.requestFocus());
+        long down = android.os.SystemClock.uptimeMillis();
+        assertTrue(activity.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP,
+                KeyEvent.KEYCODE_SOFT_RIGHT, 0)));
+        assertSame(seed, decor.findFocus());
+
         // Save from the seed field with no name. Next D-pad typing belongs in Name.
         assertTrue(seed.requestFocus());
         assertSame(seed, decor.findFocus());
-        press(activity, KeyEvent.KEYCODE_SOFT_RIGHT);
+        pressManualSave(activity);
         assertSame(name, decor.findFocus());
         assertEquals("Enter a name", ShadowToast.getTextOfLatestToast());
 
         // Save with a name and an empty seed. Focus moves to the invalid seed.
         name.setText("Synthetic account");
-        press(activity, KeyEvent.KEYCODE_SOFT_RIGHT);
+        pressManualSave(activity);
         assertSame(seed, decor.findFocus());
         assertEquals("Invalid Base32 seed", ShadowToast.getTextOfLatestToast());
         assertFalse(activity.isFinishing());
+    }
+
+    private static void pressManualSave(AddActivity activity) {
+        long down = Math.max(1, android.os.SystemClock.uptimeMillis());
+        activity.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_SOFT_RIGHT, 0));
+        activity.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP,
+                KeyEvent.KEYCODE_SOFT_RIGHT, 0));
     }
 
     @Test public void passwordScreenSoftKeys() {

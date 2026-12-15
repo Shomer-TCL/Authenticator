@@ -35,6 +35,7 @@ public class AddActivity extends Activity {
     private static final String STATE_MANUAL_FORM_VISIBLE = "manualFormVisible";
 
     private View manualForm;
+    private final AccountPress<View> savePress = new AccountPress<>();
     private Uri pendingPhotoUri;
 
     @Override
@@ -246,11 +247,32 @@ public class AddActivity extends Activity {
         }
     }
 
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) savePress.reset();
+    }
+
     // Up/Down step the page: next item if it is close, else a fixed scroll.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (SoftKeys.handle(event, new Runnable() { @Override public void run() { finish(); } }, new Runnable() { @Override public void run() {
-                if (manualForm.getVisibility() == View.VISIBLE) saveManual(); } })) return true;
+        int key = event.getKeyCode();
+        if (SoftKeys.isRight(key)) {
+            View target = hasWindowFocus() && manualForm.isShown() ? manualForm : null;
+            int device = event.getDeviceId(), scan = event.getScanCode(), source = event.getSource();
+            long down = event.getDownTime();
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                savePress.arm(target, key, device, scan, source, down, event.isCanceled());
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (savePress.release(target, key, device, scan, source, down, event.isCanceled())) {
+                    saveManual();
+                }
+                savePress.reset();
+            }
+            return true;
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN) savePress.reset();
+        if (SoftKeys.handle(event, this::finish, null)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }
