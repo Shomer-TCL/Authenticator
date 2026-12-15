@@ -222,6 +222,22 @@ public class FlipUiTest {
                 ((TextView) dialog.findViewById(android.R.id.message)).getText());
         assertEquals(View.GONE, dialog.getButton(AlertDialog.BUTTON_POSITIVE).getVisibility());
         assertEquals("Legacy label", EntryStore.load(a).get(0).name);
+
+        // Options must not offer a dead Copy stop for the same malformed visible card.
+        dialog.dismiss();
+        VaultSafetyTest.setWindowFocus(window, true);
+        assertEquals(0, accounts.getSelectedItemPosition());
+        assertTrue(accounts.getChildAt(0).isShown());
+        press(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        AlertDialog options = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotSame(dialog, options);
+        assertTrue(options.isShowing());
+        List<String> labels = new ArrayList<>();
+        ListView items = options.getListView();
+        for (int i = 0; i < items.getCount(); i++) labels.add(String.valueOf(items.getItemAtPosition(i)));
+        assertEquals(java.util.Arrays.asList(a.getString(R.string.btn_remove),
+                a.getString(R.string.btn_settings), a.getString(R.string.btn_about)), labels);
+        options.dismiss();
     }
 
     private static void heldOk(ListView accounts, long down) {

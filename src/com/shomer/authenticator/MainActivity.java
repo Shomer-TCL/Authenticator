@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
         final TotpEntry current = selectedEntry();
         final List<String> labels = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
-        if (current != null) {
+        if (current != null && TotpGenerator.isGeneratedCode(TotpGenerator.code(current.seed))) {
             labels.add(getString(R.string.opt_copy_code));
             actions.add(new Runnable() { @Override public void run() { copyCode(current); } });
         }
