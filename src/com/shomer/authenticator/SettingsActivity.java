@@ -2,6 +2,7 @@ package com.shomer.authenticator;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
@@ -17,6 +18,7 @@ import android.widget.Toast;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 import java.util.List;
 
 import com.shomer.authenticator.dpad.Dpad;
@@ -29,6 +31,7 @@ public class SettingsActivity extends Activity {
     private static final int REQ_EXPORT_ENC   = 411;
     private static final int REQ_IMPORT       = 412;
     private Switch swPassword;
+    private char[] pendingExportPw;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -102,17 +105,60 @@ public class SettingsActivity extends Activity {
             swPassword.setChecked(EntryStore.isPasswordEnabled(this));
             return;
         }
-        if (req == REQ_EXPORT_PLAIN || req == REQ_EXPORT_ENC || req == REQ_IMPORT) {
-            App.endSubIntent();
+        if (req != REQ_EXPORT_PLAIN && req != REQ_EXPORT_ENC && req != REQ_IMPORT) return;
+        App.endSubIntent();
+        if (req == REQ_EXPORT_ENC) {
+            char[] password = pendingExportPw;
+            pendingExportPw = null;
+            try {
+                if (res != RESULT_OK) return;
+                Uri destination = data == null ? null : data.getData();
+                if (destination == null) {
+                    Toast.makeText(this, R.string.backup_no_document, Toast.LENGTH_LONG).show();
+                } else if (password == null) {
+                    // An activity recreated while the picker was open can't recover the
+                    // passphrase. Leave the provider destination untouched and retry.
+                    Toast.makeText(this, R.string.backup_export_restart, Toast.LENGTH_LONG).show();
+                } else {
+                    doExportEncrypted(destination, password);
+                }
+            } finally {
+                if (password != null) Arrays.fill(password, '\0');
+            }
+            return;
         }
 
-        if (res != RESULT_OK || data == null) return;
-        Uri uri = data.getData();
-        if (uri == null) return;
+        if (res != RESULT_OK) return;
+        Uri uri = data == null ? null : data.getData();
+        if (uri == null) {
+            Toast.makeText(this, R.string.backup_no_document, Toast.LENGTH_LONG).show();
+        } else if (req == REQ_EXPORT_PLAIN) {
+            doExportPlain(uri);
+        } else {
+            doImport(uri);
+        }
+    }
 
-        if (req == REQ_EXPORT_PLAIN) doExportPlain(uri);
-        else if (req == REQ_EXPORT_ENC) doExportEncrypted(uri);
-        else if (req == REQ_IMPORT) doImport(uri);
+    private boolean launchDocument(Intent intent, int request) {
+        App.beginSubIntent();
+        try {
+            startActivityForResult(intent, request);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            App.endSubIntent();
+            Toast.makeText(this, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    private void clearExportPassword() {
+        if (pendingExportPw != null) Arrays.fill(pendingExportPw, '\0');
+        pendingExportPw = null;
+    }
+
+    @Override protected void onDestroy() {
+        clearExportPassword();
+        super.onDestroy();
     }
 
     // ── Export plain ───────────────────────────────────────────────────────
@@ -127,8 +173,7 @@ public class SettingsActivity extends Activity {
                     i.setType("application/json");
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.putExtra(Intent.EXTRA_TITLE, "totp_backup.json");
-                    App.beginSubIntent();
-                    startActivityForResult(i, REQ_EXPORT_PLAIN);
+                    launchDocument(i, REQ_EXPORT_PLAIN);
                 }
             })
             .setNegativeButton(R.string.btn_cancel, null)
@@ -153,33 +198,30 @@ public class SettingsActivity extends Activity {
     // ── Export encrypted ───────────────────────────────────────────────────
     private void exportEncrypted() {
         promptPassword("Backup password", new PwCallback() {
-            @Override public void onPassword(String pw) {
+            @Override public void onPassword(char[] pw) {
+                clearExportPassword();
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.setType("application/octet-stream");
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.putExtra(Intent.EXTRA_TITLE, "totp_backup.totp1");
-                pendingExportPw = pw;
-                App.beginSubIntent();
-                startActivityForResult(i, REQ_EXPORT_ENC);
+                pendingExportPw = pw.clone();
+                if (!launchDocument(i, REQ_EXPORT_ENC)) clearExportPassword();
             }
         });
     }
-    private String pendingExportPw;
-
-    private void doExportEncrypted(Uri uri) {
+    private void doExportEncrypted(Uri uri, char[] password) {
         try {
             List<TotpEntry> entries = EntryStore.load(this);
             String json = JsonCodec.serialize(entries);
-            String wire = CryptoUtil.encryptWithPassword(json, pendingExportPw.toCharArray());
-            OutputStream os = getContentResolver().openOutputStream(uri);
-            os.write(wire.getBytes("UTF-8"));
-            os.close();
+            String wire = CryptoUtil.encryptWithPassword(json, password);
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os == null) throw new java.io.IOException("No output stream");
+                os.write(wire.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
             Toast.makeText(this, "Exported (encrypted).", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, "Export failed: " + e.getMessage(),
                 Toast.LENGTH_LONG).show();
-        } finally {
-            pendingExportPw = null;
         }
     }
 
@@ -188,8 +230,7 @@ public class SettingsActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("*/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        App.beginSubIntent();
-        startActivityForResult(i, REQ_IMPORT);
+        launchDocument(i, REQ_IMPORT);
     }
 
     private void doImport(final Uri uri) {
@@ -201,9 +242,9 @@ public class SettingsActivity extends Activity {
             if (CryptoUtil.isPasswordEncrypted(content)) {
                 final String wire = content;
                 promptPassword("Backup password", new PwCallback() {
-                    @Override public void onPassword(String pw) {
+                    @Override public void onPassword(char[] pw) {
                         try {
-                            String json = CryptoUtil.decryptWithPassword(wire, pw.toCharArray());
+                            String json = CryptoUtil.decryptWithPassword(wire, pw);
                             mergeImported(json);
                         } catch (Exception e) {
                             Toast.makeText(SettingsActivity.this,
@@ -242,7 +283,7 @@ public class SettingsActivity extends Activity {
     }
 
     // ── Password prompt ────────────────────────────────────────────────────
-    private interface PwCallback { void onPassword(String pw); }
+    private interface PwCallback { void onPassword(char[] pw); }
 
     private void promptPassword(String title, final PwCallback cb) {
         final EditText e = new EditText(this);
@@ -250,17 +291,30 @@ public class SettingsActivity extends Activity {
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         e.setPadding(pad, pad, pad, pad);
 
-        SoftKeys.wire(new AlertDialog.Builder(this)
+        AlertDialog dialog = SoftKeys.wire(new AlertDialog.Builder(this)
             .setTitle(title)
             .setView(e)
-            .setPositiveButton("OK", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    String s = e.getText().toString();
-                    if (!s.isEmpty()) cb.onPassword(s);
-                }
-            })
+            .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(R.string.btn_cancel, null)
             .show());
+        e.requestFocus();
+        dialog.setOnDismissListener(ignored -> e.getText().clear());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (e.length() == 0) {
+                e.requestFocus();
+                e.setError(getString(R.string.backup_password_required));
+                return;
+            }
+            char[] password = new char[e.length()];
+            e.getText().getChars(0, password.length, password, 0);
+            e.getText().clear();
+            dialog.dismiss();
+            try {
+                cb.onPassword(password);
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+        });
     }
 
     private final SoftKeys.BackPress backPress = new SoftKeys.BackPress();

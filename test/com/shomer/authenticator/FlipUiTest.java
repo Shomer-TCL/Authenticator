@@ -89,7 +89,17 @@ public class FlipUiTest {
         assertEquals("Options", text(a, R.id.soft_right));
         String sub = a.getString(R.string.empty_sub);
         assertFalse(sub, sub.toLowerCase().contains("tap"));
-        press(a, KeyEvent.KEYCODE_SOFT_LEFT);
+        View window = a.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(window, true);
+        long down = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        assertNull(Shadows.shadowOf(a).getNextStartedActivity());
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        VaultSafetyTest.setWindowFocus(window, false);
+        VaultSafetyTest.setWindowFocus(window, true);
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        assertNull(Shadows.shadowOf(a).getNextStartedActivity());
+        press(window, KeyEvent.KEYCODE_SOFT_LEFT);
         Intent next = Shadows.shadowOf(a).getNextStartedActivity();
         assertNotNull("left soft key opens Add", next);
         assertEquals(AddActivity.class.getName(), next.getComponent().getClassName());
@@ -338,6 +348,36 @@ public class FlipUiTest {
         }
     }
 
+    @Test public void listRowCodeAndCountdownUseOneClockSnapshot() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        String testSeed = "JBSWY3DPEHPK3PXP"; // synthetic fixture
+        long boundary = 1_700_000_010_000L;
+        int[] reads = {0};
+        EntryAdapter adapter = new EntryAdapter(ctx,
+                Collections.singletonList(new TotpEntry("Synthetic", testSeed)),
+                new com.shomer.authenticator.dpad.RowHighlight()) {
+            @Override long displayTimeMillis() {
+                return boundary - 1L + reads[0]++;
+            }
+        };
+        android.widget.FrameLayout parent = new android.widget.FrameLayout(ctx);
+        View row = adapter.getView(0, null, parent);
+        TextView codeView = row.findViewById(R.id.code);
+        TextView countdown = row.findViewById(R.id.seconds);
+        String before = TotpGenerator.codeAt(testSeed, boundary - 1L);
+        assertEquals(before.substring(0, 3) + " " + before.substring(3), codeView.getText());
+        assertEquals("1", countdown.getText());
+        assertEquals(ctx.getResources().getQuantityString(R.plurals.code_seconds_remaining, 1, 1),
+                countdown.getContentDescription());
+        assertEquals(1, reads[0]);
+
+        adapter.getView(0, row, parent);
+        String after = TotpGenerator.codeAt(testSeed, boundary);
+        assertEquals(after.substring(0, 3) + " " + after.substring(3), codeView.getText());
+        assertEquals("30", countdown.getText());
+        assertEquals(2, reads[0]);
+    }
+
     @Test public void ringArcFollowsSecondsLeft() {
         CountdownRing r = new CountdownRing(RuntimeEnvironment.getApplication());
         r.setRemaining(15, 30);
@@ -358,10 +398,8 @@ public class FlipUiTest {
             assertTrue(c.getSimpleName(), back == null || back.getVisibility() != View.VISIBLE);
             VaultSafetyTest.setWindowFocus(a.getWindow().getDecorView(), true);
             long down = android.os.SystemClock.uptimeMillis();
-            if (c != AddActivity.class) {
-                a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
-                assertFalse(c.getSimpleName() + " ignores an orphan release", a.isFinishing());
-            }
+            a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+            assertFalse(c.getSimpleName() + " ignores an orphan release", a.isFinishing());
             a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT, 0));
             a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
             assertTrue(c.getSimpleName() + " finishes on left soft key", a.isFinishing());
@@ -441,6 +479,41 @@ public class FlipUiTest {
             assertNotNull(intent.getParcelableExtra(android.provider.MediaStore.EXTRA_OUTPUT));
             attempts++;
             throw new android.content.ActivityNotFoundException("No camera app");
+        }
+    }
+
+    public static class RecordingCameraAdd extends AddActivity {
+        Intent capture;
+        int request;
+        @Override public void startActivityForResult(Intent intent, int requestCode) {
+            capture = intent;
+            request = requestCode;
+        }
+    }
+
+    @Test public void cameraPreparesPrivateOutputAndCleansItAfterCancellation() throws Exception {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication())
+                .grantPermissions(android.Manifest.permission.CAMERA);
+        RecordingCameraAdd activity = start(RecordingCameraAdd.class);
+        int before = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
+        try {
+            assertTrue(activity.findViewById(R.id.card_camera).performClick());
+            java.io.File file = ReflectionHelpers.getField(activity, "pendingPhoto");
+            assertTrue("provider needs an existing output", file.isFile());
+            assertEquals(activity.getCacheDir(), file.getParentFile());
+            assertEquals(0L, file.length());
+            assertNotNull(activity.capture.getParcelableExtra(android.provider.MediaStore.EXTRA_OUTPUT));
+            assertEquals(Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                    activity.capture.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            activity.onActivityResult(999, Activity.RESULT_CANCELED, null);
+            assertEquals(before + 1, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+            assertTrue(file.exists());
+            activity.onActivityResult(activity.request, Activity.RESULT_CANCELED, null);
+            assertFalse(file.exists());
+            assertNull(ReflectionHelpers.getField(activity, "pendingPhotoUri"));
+            assertEquals(before, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+        } finally {
+            ReflectionHelpers.setStaticField(App.class, "sSubIntents", before);
         }
     }
 
@@ -601,7 +674,10 @@ public class FlipUiTest {
         assertTrue(decor.dispatchKeyEvent(passwordOk(50, KeyEvent.ACTION_UP)));
         assertFalse(a.isFinishing());
         assertTrue(text(a, R.id.error_text).length() > 0);
-        press(a, KeyEvent.KEYCODE_SOFT_LEFT);
+        long left = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(left, left, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        assertFalse(a.isFinishing());
+        press(decor, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.isFinishing());
     }
     @Test public void passwordValidationFocusesTheFieldToCorrect() {

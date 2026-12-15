@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.widget.ScrollView;
-import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.View;
 import android.widget.Button;
@@ -32,11 +31,14 @@ public class AddActivity extends Activity {
     private static final int REQ_PICK_IMAGE  = 202;
     private static final int REQ_PERM_CAMERA = 301;
 
+    private static final String STATE_CAMERA_FILE = "pendingCameraFile";
     private static final String STATE_MANUAL_FORM_VISIBLE = "manualFormVisible";
 
     private View manualForm;
+    private final SoftKeys.BackPress leftPress = new SoftKeys.BackPress();
     private final AccountPress<View> savePress = new AccountPress<>();
     private Uri pendingPhotoUri;
+    private File pendingPhoto;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,8 +47,16 @@ public class AddActivity extends Activity {
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
         manualForm = findViewById(R.id.manual_form);
-        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE)) {
-            showManualForm();
+        if (savedInstanceState != null) {
+            if (savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE)) showManualForm();
+            String cameraFile = savedInstanceState.getString(STATE_CAMERA_FILE);
+            if (cameraFile != null && cameraFile.matches("auth-qr--?[0-9]+\\.jpg")) {
+                File photo = new File(getCacheDir(), cameraFile);
+                if (photo.isFile()) {
+                    pendingPhoto = photo;
+                    pendingPhotoUri = SharedFileProvider.getUriForFile(this, photo);
+                }
+            }
         }
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
@@ -83,10 +93,12 @@ public class AddActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putBoolean(STATE_MANUAL_FORM_VISIBLE, manualForm.getVisibility() == View.VISIBLE);
+        if (pendingPhoto != null) state.putString(STATE_CAMERA_FILE, pendingPhoto.getName());
     }
 
     // ── Camera ────────────────────────────────────────────────────────────
     private void launchCamera() {
+        if (pendingPhoto != null) return;
         if (Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -95,10 +107,10 @@ public class AddActivity extends Activity {
         }
         boolean beganLaunch = false;
         try {
-            File dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
-            if (dir == null) dir = getCacheDir();
-            File photo = new File(dir, "qr_capture.jpg");
-            pendingPhotoUri = SharedFileProvider.getUriForFile(this, photo);
+            // The provider opens only existing files. Allocate a unique output
+            // in private cache before handing the specific URI to the camera.
+            pendingPhoto = File.createTempFile("auth-qr-", ".jpg", getCacheDir());
+            pendingPhotoUri = SharedFileProvider.getUriForFile(this, pendingPhoto);
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             i.putExtra(MediaStore.EXTRA_OUTPUT, pendingPhotoUri);
             i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -107,8 +119,8 @@ public class AddActivity extends Activity {
             startActivityForResult(i, REQ_CAMERA);
         } catch (Exception e) {
             if (beganLaunch) App.endSubIntent();
-            pendingPhotoUri = null;
-            Toast.makeText(this, "Camera not available: " + e.getMessage(),
+            clearCameraPhoto();
+            Toast.makeText(this, R.string.add_camera_unavailable,
                 Toast.LENGTH_LONG).show();
         }
     }
@@ -139,8 +151,12 @@ public class AddActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req != REQ_CAMERA && req != REQ_PICK_IMAGE) return;
         App.endSubIntent();
-        if (res != RESULT_OK) return;
+        if (res != RESULT_OK) {
+            if (req == REQ_CAMERA) clearCameraPhoto();
+            return;
+        }
 
         Uri imageUri = null;
         if (req == REQ_CAMERA && pendingPhotoUri != null) {
@@ -154,10 +170,13 @@ public class AddActivity extends Activity {
             try {
                 bmp = decodeSubsampled(imageUri, 1280);
             } catch (Exception e) {
-                Toast.makeText(this, "Could not read image: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.add_image_read_failed, Toast.LENGTH_LONG).show();
                 return;
+            } finally {
+                if (req == REQ_CAMERA) clearCameraPhoto();
             }
+        } else if (req == REQ_CAMERA) {
+            clearCameraPhoto();
         }
 
         if (bmp == null) {
@@ -165,7 +184,12 @@ public class AddActivity extends Activity {
             return;
         }
 
-        String text = QrDecoder.decode(bmp);
+        String text;
+        try {
+            text = QrDecoder.decode(bmp);
+        } finally {
+            bmp.recycle();
+        }
         if (text == null) {
             Toast.makeText(this, "No QR code found in image", Toast.LENGTH_LONG).show();
             return;
@@ -191,6 +215,27 @@ public class AddActivity extends Activity {
         OtpImportDialog.show(this, parsed, new Runnable() {
             @Override public void run() { addAndFinish(parsed); }
         });
+    }
+
+    private void clearCameraPhoto() {
+        if (pendingPhotoUri != null) {
+            try {
+                revokeUriPermission(pendingPhotoUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // A disconnected camera/provider must not prevent local cleanup.
+            } finally {
+                pendingPhotoUri = null;
+            }
+        }
+        if (pendingPhoto != null) {
+            pendingPhoto.delete();
+            pendingPhoto = null;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        if (isFinishing()) clearCameraPhoto();
+        super.onDestroy();
     }
 
     private Bitmap decodeSubsampled(Uri uri, int targetMaxEdge) throws Exception {
@@ -250,7 +295,17 @@ public class AddActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) savePress.reset();
+        if (!focused) {
+            leftPress.clear();
+            savePress.reset();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        leftPress.clear();
+        savePress.reset();
+        super.onPause();
     }
 
     // Up/Down step the page: next item if it is close, else a fixed scroll.
@@ -258,6 +313,7 @@ public class AddActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
         if (SoftKeys.isRight(key)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) leftPress.clear();
             View target = hasWindowFocus() && manualForm.isShown() ? manualForm : null;
             int device = event.getDeviceId(), scan = event.getScanCode(), source = event.getSource();
             long down = event.getDownTime();
@@ -272,7 +328,7 @@ public class AddActivity extends Activity {
             return true;
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) savePress.reset();
-        if (SoftKeys.handle(event, this::finish, null)) return true;
+        if (leftPress.handle(event, hasWindowFocus() && !isFinishing(), this::finish)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }

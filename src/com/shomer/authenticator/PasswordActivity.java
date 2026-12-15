@@ -28,6 +28,7 @@ public class PasswordActivity extends Activity {
 
     private int mode;
     private TextView errView;
+    private final SoftKeys.BackPress leftPress = new SoftKeys.BackPress();
     private final AccountPress<View> submitPress = new AccountPress<>();
 
     @Override
@@ -119,7 +120,7 @@ public class PasswordActivity extends Activity {
         boolean submitKey = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
                 || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (!submitKey && e.getAction() == KeyEvent.ACTION_DOWN) submitPress.reset();
-        if (SoftKeys.handle(e, new Runnable() { public void run() { onBackPressed(); } }, null)) return true;
+        if (leftPress.handle(e, hasWindowFocus() && !isFinishing(), this::onBackPressed)) return true;
         if (submitKey) {
             View target = hasWindowFocus() ? getCurrentFocus() : null;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
@@ -138,11 +139,15 @@ public class PasswordActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) submitPress.reset();
+        if (!focused) {
+            leftPress.clear();
+            submitPress.reset();
+        }
     }
 
     @Override
     protected void onPause() {
+        leftPress.clear();
         submitPress.reset();
         super.onPause();
     }

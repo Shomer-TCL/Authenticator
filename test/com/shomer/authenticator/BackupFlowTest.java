@@ -1,0 +1,113 @@
+package com.shomer.authenticator;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowToast;
+import org.robolectric.util.ReflectionHelpers;
+
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 30, qualifiers = "w240dp-h320dp-mdpi")
+public class BackupFlowTest {
+    public static class PickerSettings extends SettingsActivity {
+        boolean unavailable;
+        int attempts;
+        int request;
+
+        @Override public void startActivityForResult(Intent intent, int requestCode) {
+            attempts++;
+            request = requestCode;
+            if (unavailable) throw new ActivityNotFoundException("No fixture picker");
+        }
+    }
+
+    @Test public void unavailableBackupDocumentsDontLeakSubIntentBookkeeping() {
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        activity.unavailable = true;
+        int previous = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
+        assertTrue(activity.findViewById(R.id.btn_import).performClick());
+        assertEquals(1, activity.attempts);
+        assertEquals(previous, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+        assertEquals(activity.getString(R.string.backup_picker_unavailable),
+                ShadowToast.getTextOfLatestToast());
+        assertTrue(activity.findViewById(R.id.btn_export_plain).performClick());
+        AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(prompt.isShowing());
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(2, activity.attempts);
+        assertEquals(previous, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+        assertEquals(activity.getString(R.string.backup_picker_unavailable),
+                ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test public void emptyBackupPasswordStaysInPromptThenCancelClearsAcceptedPassword() {
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        int previous = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
+        try {
+            assertTrue(activity.findViewById(R.id.btn_export_enc).performClick());
+            AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+            EditText input = findInput(prompt.getWindow().getDecorView());
+            assertNotNull(input);
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(prompt.isShowing());
+            assertEquals(activity.getString(R.string.backup_password_required), input.getError());
+            assertEquals(0, activity.attempts);
+
+            input.setText("synthetic-fixture");
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, activity.attempts);
+            assertFalse(prompt.isShowing());
+            assertEquals(0, input.length());
+            char[] held = ReflectionHelpers.getField(activity, "pendingExportPw");
+            assertNotNull(held);
+            assertEquals(previous + 1, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+            activity.onActivityResult(activity.request, Activity.RESULT_CANCELED, null);
+            assertArrayEquals(new char[held.length], held);
+            assertNull(ReflectionHelpers.getField(activity, "pendingExportPw"));
+            assertEquals(previous, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+        } finally {
+            ReflectionHelpers.setStaticField(App.class, "sSubIntents", previous);
+        }
+    }
+
+    @Test public void interruptedEncryptedExportAsksToRestartWithoutOpeningOutput() {
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        int request = ReflectionHelpers.getStaticField(SettingsActivity.class, "REQ_EXPORT_ENC");
+        App.beginSubIntent();
+        activity.onActivityResult(request, Activity.RESULT_OK,
+                new Intent().setData(Uri.parse("content://fixture.invalid/backup")));
+        assertEquals(activity.getString(R.string.backup_export_restart),
+                ShadowToast.getTextOfLatestToast());
+        assertNull(ReflectionHelpers.getField(activity, "pendingExportPw"));
+    }
+
+    private static EditText findInput(View view) {
+        if (view instanceof EditText) return (EditText) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                EditText found = findInput(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+}

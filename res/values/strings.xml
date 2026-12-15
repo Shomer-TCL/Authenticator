@@ -48,8 +48,10 @@
 
     <string name="opt_about">About this app</string>
 
-    <string name="info_blurb">Authenticator is a tiny offline TOTP generator. All data stays on your device.</string>
+    <string name="info_blurb">Authenticator generates codes offline. If you export a backup, it is saved to the location you choose.</string>
     <string name="info_github_label">GitHub</string>
+    <string name="add_camera_unavailable">Camera not available. Pick a picture or enter the account manually.</string>
+    <string name="add_image_read_failed">Could not read the image. Pick another picture or enter the account manually.</string>
     <string name="add_picture_unavailable">Image picker is unavailable. You can enter the account manually.</string>
     <string name="info_link_unavailable">No app can open this link.</string>
     <string name="info_github_url">https://github.com/flipphoneguy</string>
@@ -86,4 +88,12 @@
     <string name="import_added">Account added.</string>
     <string name="import_save_failed">Could not save the account.</string>
     <string name="vault_retry">Retry</string>
+    <string name="backup_picker_unavailable">No file picker is available. The backup was not changed.</string>
+    <string name="backup_no_document">No backup file was selected.</string>
+    <string name="backup_export_restart">Encrypted export was interrupted. Start export again and re-enter the backup password.</string>
+    <string name="backup_password_required">Enter a backup password.</string>
+    <plurals name="code_seconds_remaining">
+        <item quantity="one">%d second remaining</item>
+        <item quantity="other">%d seconds remaining</item>
+    </plurals>
 </resources>

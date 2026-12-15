@@ -48,12 +48,15 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         h.avatar.setText(displayName.isEmpty() ? "?" : displayName.substring(0, 1).toUpperCase());
 
         // Format code as "123 456"
-        String c = TotpGenerator.code(e.seed);
-        if (c.length() == 6) c = c.substring(0, 3) + " " + c.substring(3);
+        final long now = displayTimeMillis();
+        String c = TotpGenerator.codeAt(e.seed, now);
+        if (TotpGenerator.isGeneratedCode(c)) c = c.substring(0, 3) + " " + c.substring(3);
         h.code.setText(c);
 
-        int rem = TotpGenerator.secondsRemaining();
-        h.seconds.setRemaining(rem, 30);
+        int rem = TotpGenerator.secondsRemainingAt(now);
+        h.seconds.setRemaining(rem, TotpGenerator.period());
+        h.seconds.setContentDescription(getContext().getResources()
+                .getQuantityString(R.plurals.code_seconds_remaining, rem, rem));
         if (rem <= 5) {
             h.seconds.setTextColor(getContext().getColorStateList(R.color.row_warn));
         } else {
@@ -62,6 +65,8 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
         return convertView;
     }
+
+    long displayTimeMillis() { return System.currentTimeMillis(); }
 
     /** The account actually drawn in this row, independent of queued adapter updates. */
     static TotpEntry boundEntry(View row) {

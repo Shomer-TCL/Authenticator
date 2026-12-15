@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private final List<TotpEntry> entries = new ArrayList<>();
     private EntryAdapter adapter;
     private final RowHighlight highlight = new RowHighlight();
+    private final SoftKeys.BackPress leftPress = new SoftKeys.BackPress();
     private final AccountPress<TotpEntry> accountPress = new AccountPress<>();
     private final AccountPress<VaultPresentation.State> optionsPress = new AccountPress<>();
     private final AccountPress<VaultPresentation.State> recoveryPress = new AccountPress<>();
@@ -109,6 +110,9 @@ public class MainActivity extends Activity {
         if (event.getAction() == KeyEvent.ACTION_DOWN && !SoftKeys.isRight(event.getKeyCode())) {
             optionsPress.reset();
         }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && !SoftKeys.isLeft(event.getKeyCode())) {
+            leftPress.clear();
+        }
         if (SoftKeys.isRight(event.getKeyCode()) && !vaultState.recovery()) {
             VaultPresentation.State target = hasWindowFocus() && vaultState.readable() ? vaultState : null;
             int key = event.getKeyCode(), device = event.getDeviceId();
@@ -122,14 +126,13 @@ public class MainActivity extends Activity {
             }
             return true;
         }
+        if (leftPress.handle(event, hasWindowFocus() && !isFinishing() &&
+                (vaultState.recovery() || vaultState.readable()),
+                vaultState.recovery() ? this::finish : this::openAdd)) return true;
         if (vaultState.recovery()) {
             if (Dpad.isOk(event.getKeyCode())) return handleRecoveryKey(event);
-            if (SoftKeys.handle(event, this::finish, null)) return true;
             return super.dispatchKeyEvent(event);
         }
-        if (SoftKeys.handle(event,
-                new Runnable() { @Override public void run() { openAdd(); } },
-                null)) return true;
         if (Dpad.stepList(listView, event)) return true;
         return super.dispatchKeyEvent(event);
     }
@@ -175,6 +178,7 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused) {
+            leftPress.clear();
             accountPress.reset();
             recoveryPress.reset();
             optionsPress.reset();
@@ -376,8 +380,10 @@ public class MainActivity extends Activity {
     protected void onPause() {
         resumed = false;
         ui.removeCallbacks(tick);
+        leftPress.clear();
         accountPress.reset();
         recoveryPress.reset();
+        optionsPress.reset();
         if (accountDialog != null) accountDialog.dismiss();
         if (importDialog != null) importDialog.dismiss();
         super.onPause();
@@ -412,6 +418,7 @@ public class MainActivity extends Activity {
     private void reload() {
         TotpEntry previouslyVisible = selectedEntry();
         int previousPosition = uniqueAccountPosition(entries, previouslyVisible);
+        leftPress.clear();
         accountPress.reset();
         recoveryPress.reset();
         optionsPress.reset();

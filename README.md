@@ -14,8 +14,11 @@ Package name: `com.shomer.authenticator`
 - Stores accounts encrypted on disk (AES-GCM-256). The key is kept in the
   Android Keystore, or, with the optional password lock, derived from the
   password (PBKDF2-HMAC-SHA256).
-- Exports and imports backups (plain JSON or encrypted).
-- Opens `otpauth://` links.
+- Exports and imports backups (plain JSON or encrypted). Plain JSON contains
+  the account secrets without encryption; use encrypted export for sensitive
+  backups and keep the backup password separately.
+- Opens `otpauth://` links and accepts 6-digit SHA-1 TOTP codes with a
+  30-second period. Review the account name before confirming a link or QR scan.
 - Full D-pad / keypad navigation.
 - No built-in updater and no network access: updates come through the Shomer store.
 
@@ -33,7 +36,10 @@ next to the script.
 ./build.sh
 ```
 
-The version comes from the `VERSION` file.
+The version comes from the `VERSION` file. This local script produces a
+debug-signed APK for development; it is not a release signing or publishing
+workflow. The sources also include synthetic Android tests under `test/`;
+`build.sh` does not run them.
 
 ## Credits
 
