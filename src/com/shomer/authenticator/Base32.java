@@ -1,5 +1,7 @@
 package com.shomer.authenticator;
 
+import java.util.Locale;
+
 public final class Base32 {
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -30,7 +32,7 @@ public final class Base32 {
     }
 
     private static String symbols(String input) {
-        String s = input.replaceAll("[\\s-]", "").toUpperCase();
+        String s = input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
         // Strip padding
         int eq = s.indexOf('=');
         if (eq >= 0) s = s.substring(0, eq);
