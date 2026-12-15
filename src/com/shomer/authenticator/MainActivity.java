@@ -49,9 +49,10 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!resumed || vaultState != VaultPresentation.State.ACCOUNTS) return;
+            long startedAt = System.currentTimeMillis();
             adapter.notifyDataSetChanged();
             refreshCodeDialog();
-            ui.postDelayed(this, 1000);
+            ui.postDelayed(this, DisplayRefreshDelay.afterRender(startedAt, System.currentTimeMillis()));
         }
     };
     private boolean unlockPending;
