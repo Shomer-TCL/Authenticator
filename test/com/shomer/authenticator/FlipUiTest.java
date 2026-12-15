@@ -785,6 +785,23 @@ public class FlipUiTest {
         assertFalse(activity.isFinishing());
     }
 
+    @Test public void manualAddRejectsAnIncompleteByteBeforeFinishing() {
+        AddActivity activity = start(AddActivity.class);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        layout240(activity);
+        assertTrue(activity.findViewById(R.id.card_manual).performClick());
+        layout240(activity);
+        android.widget.EditText name = activity.findViewById(R.id.edit_name);
+        android.widget.EditText seed = activity.findViewById(R.id.edit_seed);
+        name.setText("Synthetic empty-byte example");
+        seed.setText("A");
+        assertTrue(activity.findViewById(R.id.btn_save).performClick());
+        assertEquals("Invalid Base32 seed", ShadowToast.getTextOfLatestToast());
+        assertSame(seed, decor.findFocus());
+        assertFalse(activity.isFinishing());
+    }
+
     @Test public void manualSaveFocusesTheFieldThatNeedsCorrection() {
         AddActivity activity = start(AddActivity.class);
         View decor = activity.getWindow().getDecorView();

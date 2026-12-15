@@ -317,7 +317,7 @@ public class AddActivity extends Activity {
             Toast.makeText(this, "Enter a name", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!Base32.isValid(seed)) {
+        if (!Base32.hasCompleteManualByte(seed)) {
             seedField.requestFocus();
             Toast.makeText(this, "Invalid Base32 seed", Toast.LENGTH_SHORT).show();
             return;
