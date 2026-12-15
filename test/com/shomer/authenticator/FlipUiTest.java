@@ -878,6 +878,36 @@ public class FlipUiTest {
         press(decor, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.isFinishing());
     }
+    @Test public void visiblePasswordSubmitIsAccessibleWithoutBecomingADpadStop() {
+        PasswordActivity activity = start(PasswordActivity.class);
+        layout240(activity);
+        VaultSafetyTest.setWindowFocus(activity.getWindow().getDecorView(), true);
+        View action = activity.findViewById(R.id.soft_center);
+        View editor = activity.findViewById(R.id.edit_password);
+        View error = activity.findViewById(R.id.error_text);
+        android.view.accessibility.AccessibilityNodeInfo info = action.createAccessibilityNodeInfo();
+
+        assertEquals("android.widget.Button", info.getClassName());
+        assertTrue(info.isClickable());
+        assertTrue((info.getActions() & android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) != 0);
+        assertFalse(action.isFocusable());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_unlock).getVisibility());
+        assertTrue(action.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null));
+        assertEquals(View.VISIBLE, error.getVisibility());
+        assertTrue(editor.hasFocus());
+        assertFalse(activity.isFinishing());
+    }
+
+    @Test public void visiblePasswordSubmitCannotActWithoutWindowFocus() {
+        PasswordActivity activity = start(PasswordActivity.class);
+        layout240(activity);
+        VaultSafetyTest.setWindowFocus(activity.getWindow().getDecorView(), false);
+        View error = activity.findViewById(R.id.error_text);
+        activity.findViewById(R.id.soft_center).performClick();
+        assertNotEquals(View.VISIBLE, error.getVisibility());
+        assertFalse(activity.isFinishing());
+    }
+
     @Test public void passwordSetImeNextMovesFocusAndDoneUsesNormalValidation() {
         Intent intent = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
         intent.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);

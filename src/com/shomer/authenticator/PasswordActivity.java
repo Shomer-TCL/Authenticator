@@ -2,8 +2,11 @@ package com.shomer.authenticator;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -62,6 +65,8 @@ public class PasswordActivity extends Activity {
         btn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { submit(err); }
         });
+        installVisibleSubmit(err);
+
 
         // Touch keyboards send a named action without a hardware KeyEvent.
         // Keep all physical Enter/OK handling in the existing owned press path.
@@ -80,6 +85,25 @@ public class PasswordActivity extends Activity {
         }
 
         pw.requestFocus();
+    }
+
+    private void installVisibleSubmit(TextView err) {
+        TextView action = findViewById(R.id.soft_center);
+        ViewGroup.LayoutParams size = action.getLayoutParams();
+        size.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        action.setLayoutParams(size);
+        action.setGravity((action.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
+        action.setOnClickListener(view -> {
+            if (view.isShown() && view.hasWindowFocus() && !isFinishing()) submit(err);
+        });
+        action.setFocusable(false); // Touch/accessibility action only; hardware OK owns its gesture.
+        action.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
     }
 
     private boolean handleEditorSubmit(TextView field, int action, KeyEvent event) {
