@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!resumed || vaultState != VaultPresentation.State.ACCOUNTS) return;
             adapter.notifyDataSetChanged();
+            refreshCodeDialog();
             ui.postDelayed(this, 1000);
         }
     };
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
     private String pendingImport;
     private AlertDialog importDialog;
     private AlertDialog accountDialog;
+    private TotpEntry codeDialogEntry;
     private VaultPresentation.State vaultState = VaultPresentation.State.CHECKING;
 
     @Override
@@ -229,10 +231,14 @@ public class MainActivity extends Activity {
     }
 
     private void trackAccountDialog(AlertDialog dialog) {
+        codeDialogEntry = null;
         accountDialog = SoftKeys.wire(dialog);
         dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override public void onDismiss(DialogInterface closed) {
-                if (accountDialog == closed) accountDialog = null;
+                if (accountDialog == closed) {
+                    accountDialog = null;
+                    codeDialogEntry = null;
+                }
             }
         });
     }
@@ -397,19 +403,41 @@ public class MainActivity extends Activity {
 
     private void showCodeDialog(final TotpEntry e) {
         if (!isCurrentCard(e)) return;
-        String code = TotpGenerator.code(e.seed);
+        long now = codeDialogTimeMillis();
+        String code = TotpGenerator.codeAt(e.seed, now);
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(e.name)
             .setNegativeButton("Close", null);
         if (TotpGenerator.isGeneratedCode(code)) {
-            String displayed = code.substring(0, 3) + " " + code.substring(3);
-            builder.setMessage("Code: " + displayed +
-                "\nExpires in: " + TotpGenerator.secondsRemaining() + "s")
+            builder.setMessage(codeDialogMessage(code, now))
                 .setPositiveButton("Copy", (dialog, which) -> copyCode(e));
         } else {
             builder.setMessage(CODE_UNAVAILABLE);
         }
         trackAccountDialog(builder.show());
+        if (TotpGenerator.isGeneratedCode(code)) codeDialogEntry = e;
+    }
+
+    long codeDialogTimeMillis() {
+        return System.currentTimeMillis();
+    }
+
+    private String codeDialogMessage(String code, long now) {
+        return "Code: " + code.substring(0, 3) + " " + code.substring(3)
+                + "\nExpires in: " + TotpGenerator.secondsRemainingAt(now) + "s";
+    }
+
+    private void refreshCodeDialog() {
+        if (accountDialog == null || codeDialogEntry == null || !accountDialog.isShowing()) return;
+        if (!isCurrentCard(codeDialogEntry)) {
+            accountDialog.dismiss();
+            return;
+        }
+        long now = codeDialogTimeMillis();
+        String code = TotpGenerator.codeAt(codeDialogEntry.seed, now);
+        boolean available = TotpGenerator.isGeneratedCode(code);
+        accountDialog.setMessage(available ? codeDialogMessage(code, now) : CODE_UNAVAILABLE);
+        accountDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(available);
     }
 
     private void showRemoveDialog() {

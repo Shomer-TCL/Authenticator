@@ -233,6 +233,37 @@ public class FlipUiTest {
                 0, 0, 3, 7, 0, InputDevice.SOURCE_KEYBOARD));
     }
 
+    public static class DialogClockMain extends MainActivity {
+        @Override long codeDialogTimeMillis() {
+            return 1_700_000_010_000L + android.os.SystemClock.uptimeMillis();
+        }
+    }
+
+    @Test public void openCodeDialogRefreshesAfterTheDisplayedCodeExpires() throws Exception {
+        ScreensShotTest.seed(1);
+        DialogClockMain activity = start(DialogClockMain.class);
+        layout240(activity);
+        ListView accounts = activity.findViewById(R.id.totp_list);
+        accounts.performItemClick(accounts.getChildAt(0), 0, accounts.getItemIdAtPosition(0));
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        TextView message = dialog.findViewById(android.R.id.message);
+        String old = message.getText().toString();
+        try {
+            Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(TotpGenerator.period() + 1L, java.util.concurrent.TimeUnit.SECONDS);
+            long now = activity.codeDialogTimeMillis();
+            String expected = TotpGenerator.codeAt("JBSWY3DPEHPK3PXP", now);
+            assertTrue(dialog.isShowing());
+            assertNotEquals(old, message.getText().toString());
+            assertEquals("Code: " + expected.substring(0, 3) + " " + expected.substring(3)
+                    + "\nExpires in: " + TotpGenerator.secondsRemainingAt(now) + "s", message.getText().toString());
+        } finally {
+            dialog.dismiss();
+        }
+    }
+
     @Test public void ringArcFollowsSecondsLeft() {
         CountdownRing r = new CountdownRing(RuntimeEnvironment.getApplication());
         r.setRemaining(15, 30);

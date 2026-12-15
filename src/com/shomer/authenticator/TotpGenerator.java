@@ -13,9 +13,13 @@ public final class TotpGenerator {
     private TotpGenerator() {}
 
     public static String code(String base32Seed) {
+        return codeAt(base32Seed, System.currentTimeMillis());
+    }
+
+    static String codeAt(String base32Seed, long nowMillis) {
         try {
             byte[] key = Base32.decode(base32Seed);
-            long counter = System.currentTimeMillis() / 1000L / PERIOD;
+            long counter = nowMillis / 1000L / PERIOD;
             byte[] msg = ByteBuffer.allocate(8).putLong(counter).array();
 
             Mac mac = Mac.getInstance("Hmac" + ALGORITHM);
@@ -48,8 +52,11 @@ public final class TotpGenerator {
 
     /** Seconds remaining in the current 30s window. */
     public static int secondsRemaining() {
-        long now = System.currentTimeMillis() / 1000L;
-        return PERIOD - (int) (now % PERIOD);
+        return secondsRemainingAt(System.currentTimeMillis());
+    }
+
+    static int secondsRemainingAt(long nowMillis) {
+        return PERIOD - (int) (nowMillis / 1000L % PERIOD);
     }
 
     public static int period() { return PERIOD; }
