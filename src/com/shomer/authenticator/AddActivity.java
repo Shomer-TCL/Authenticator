@@ -15,8 +15,10 @@ import android.view.KeyEvent;
 import android.widget.ScrollView;
 import android.provider.MediaStore;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
@@ -84,6 +86,22 @@ public class AddActivity extends Activity {
         ((Button) findViewById(R.id.btn_save)).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { saveManual(); }
         });
+
+        ((EditText) findViewById(R.id.edit_name)).setOnEditorActionListener(this::handleManualEditorAction);
+        ((EditText) findViewById(R.id.edit_seed)).setOnEditorActionListener(this::handleManualEditorAction);
+    }
+
+    // A named software-keyboard action should navigate the form, not write an account.
+    boolean handleManualEditorAction(TextView editor, int action, KeyEvent event) {
+        if (event != null) return false;
+        boolean next = editor == findViewById(R.id.edit_name) && action == EditorInfo.IME_ACTION_NEXT;
+        boolean done = editor == findViewById(R.id.edit_seed) && action == EditorInfo.IME_ACTION_DONE;
+        if (!next && !done) return false;
+        if (isFinishing() || !hasWindowFocus() || !manualForm.isShown()
+                || !editor.isShown() || !editor.hasFocus()) return true;
+        if (next) findViewById(R.id.edit_seed).requestFocus();
+        else findViewById(R.id.btn_save).requestFocusFromTouch();
+        return true;
     }
 
     private void showManualForm() {

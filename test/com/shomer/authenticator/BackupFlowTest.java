@@ -175,6 +175,43 @@ public class BackupFlowTest {
         assertEquals(2, EntryStore.load(activity).size());
     }
 
+    @Test public void encryptedRestoreAllowsCorrectingPasswordWithoutPickingTheFileAgain() throws Exception {
+        ScreensShotTest.seed(1);
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        File vault = new File(activity.getFilesDir(), "entries.enc");
+        byte[] before = Files.readAllBytes(vault.toPath());
+        char[] fixturePassword = "synthetic-backup-fixture".toCharArray();
+        try {
+            String json = JsonCodec.serialize(Collections.singletonList(
+                    new TotpEntry("Synthetic additional account", "JBSWY3DPEHPK3PXP")));
+            String wire = CryptoUtil.encryptWithPassword(json, fixturePassword);
+            ReflectionHelpers.callInstanceMethod(activity, "promptEncryptedImport",
+                    ReflectionHelpers.ClassParameter.from(String.class, wire));
+            AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+            EditText input = findInput(prompt.getWindow().getDecorView());
+            assertNotNull(input);
+            input.setText("synthetic-typo");
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(prompt.isShowing());
+            assertSame(prompt, ShadowDialog.getLatestDialog());
+            assertEquals(0, input.length());
+            assertEquals(activity.getString(R.string.backup_unlock_failed), input.getError());
+            assertArrayEquals(before, Files.readAllBytes(vault.toPath()));
+            assertEquals(0, activity.attempts);
+
+            input.setText("synthetic-backup-fixture");
+            prompt.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertFalse(prompt.isShowing());
+            assertEquals(0, input.length());
+            assertEquals(0, activity.attempts);
+            assertEquals(2, EntryStore.load(activity).size());
+        } finally {
+            Arrays.fill(fixturePassword, '\0');
+        }
+    }
+
     @Test public void decryptedBackupDoesNotCallUnreadableVaultAWrongPassword() throws Exception {
         PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
         File vault = new File(activity.getFilesDir(), "entries.enc");
@@ -182,18 +219,18 @@ public class BackupFlowTest {
         Files.write(vault.toPath(), unreadable);
         char[] password = "synthetic-backup-fixture".toCharArray();
         try {
-            ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
+            int decryptionError = ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
                     ReflectionHelpers.ClassParameter.from(String.class, "not an encrypted backup"),
                     ReflectionHelpers.ClassParameter.from(char[].class, password));
-            assertEquals(activity.getString(R.string.backup_unlock_failed),
-                    ShadowToast.getTextOfLatestToast());
+            assertEquals(R.string.backup_unlock_failed, decryptionError);
 
             String json = JsonCodec.serialize(Collections.singletonList(
                     new TotpEntry("Synthetic account", "JBSWY3DPEHPK3PXP")));
             String wire = CryptoUtil.encryptWithPassword(json, password);
-            ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
+            int noPasswordError = ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
                     ReflectionHelpers.ClassParameter.from(String.class, wire),
                     ReflectionHelpers.ClassParameter.from(char[].class, password));
+            assertEquals(0, noPasswordError);
             assertEquals(activity.getString(R.string.backup_vault_write_failed),
                     ShadowToast.getTextOfLatestToast());
             assertArrayEquals(unreadable, Files.readAllBytes(vault.toPath()));

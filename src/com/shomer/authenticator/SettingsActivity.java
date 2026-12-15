@@ -198,8 +198,8 @@ public class SettingsActivity extends Activity {
 
     // ── Export encrypted ───────────────────────────────────────────────────
     private void exportEncrypted() {
-        promptPassword(R.string.backup_choose_password, new PwCallback() {
-            @Override public void onPassword(char[] pw) {
+        promptPassword(R.string.backup_choose_password, false, new PwCallback() {
+            @Override public int onPassword(char[] pw) {
                 clearExportPassword();
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.setType("application/octet-stream");
@@ -207,6 +207,7 @@ public class SettingsActivity extends Activity {
                 i.putExtra(Intent.EXTRA_TITLE, "totp_backup.totp1");
                 pendingExportPw = pw.clone();
                 if (!launchDocument(i, REQ_EXPORT_ENC)) clearExportPassword();
+                return 0;
             }
         });
     }
@@ -245,21 +246,25 @@ public class SettingsActivity extends Activity {
         }
 
         if (CryptoUtil.isPasswordEncrypted(content)) {
-            promptPassword(R.string.backup_enter_password, pw -> importEncryptedBackup(content, pw));
+            promptEncryptedImport(content);
         } else {
             mergeImported(content);
         }
     }
 
-    private void importEncryptedBackup(String wire, char[] password) {
+    private void promptEncryptedImport(String wire) {
+        promptPassword(R.string.backup_enter_password, true, pw -> importEncryptedBackup(wire, pw));
+    }
+
+    private int importEncryptedBackup(String wire, char[] password) {
         final String json;
         try {
             json = CryptoUtil.decryptWithPassword(wire, password);
         } catch (Exception e) {
-            Toast.makeText(this, R.string.backup_unlock_failed, Toast.LENGTH_LONG).show();
-            return;
+            return R.string.backup_unlock_failed;
         }
         mergeImported(json);
+        return 0;
     }
 
     private void mergeImported(String json) {
@@ -302,9 +307,10 @@ public class SettingsActivity extends Activity {
     }
 
     // ── Password prompt ────────────────────────────────────────────────────
-    private interface PwCallback { void onPassword(char[] pw); }
+    /** Returns an inline error resource to retry, or zero when the attempt is finished. */
+    private interface PwCallback { int onPassword(char[] pw); }
 
-    private void promptPassword(int title, final PwCallback cb) {
+    private void promptPassword(int title, boolean retryOnError, final PwCallback cb) {
         final EditText e = new EditText(this);
         e.setHint(R.string.backup_password_hint);
         e.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -330,11 +336,20 @@ public class SettingsActivity extends Activity {
             char[] password = new char[e.length()];
             e.getText().getChars(0, password.length, password, 0);
             e.getText().clear();
-            dialog.dismiss();
+            if (!retryOnError) dialog.dismiss();
+            int error;
             try {
-                cb.onPassword(password);
+                error = cb.onPassword(password);
             } finally {
                 Arrays.fill(password, '\0');
+            }
+            if (retryOnError) {
+                if (error == 0) {
+                    dialog.dismiss();
+                } else if (dialog.isShowing()) {
+                    e.requestFocus();
+                    e.setError(getString(error));
+                }
             }
         });
         e.setOnEditorActionListener((field, action, event) -> {

@@ -735,6 +735,56 @@ public class FlipUiTest {
         assertEquals(restored.getString(R.string.soft_save), text(restored, R.id.soft_right));
     }
 
+    @Test public void manualAddImeNextAndDoneNavigateWithoutInvokingSave() {
+        AddActivity activity = start(AddActivity.class);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        layout240(activity);
+        assertTrue(activity.findViewById(R.id.card_manual).performClick());
+        layout240(activity);
+        android.widget.EditText name = activity.findViewById(R.id.edit_name);
+        android.widget.EditText seed = activity.findViewById(R.id.edit_seed);
+        View save = activity.findViewById(R.id.btn_save);
+        int[] saveClicks = {0};
+        save.setOnClickListener(v -> saveClicks[0]++);
+
+        assertEquals(EditorInfo.IME_ACTION_NEXT, name.getImeOptions() & EditorInfo.IME_MASK_ACTION);
+        assertEquals(EditorInfo.IME_ACTION_DONE, seed.getImeOptions() & EditorInfo.IME_MASK_ACTION);
+        assertTrue(name.requestFocus());
+        name.onEditorAction(EditorInfo.IME_ACTION_NEXT);
+        assertSame(seed, decor.findFocus());
+        seed.onEditorAction(EditorInfo.IME_ACTION_DONE);
+        assertSame(save, decor.findFocus());
+        assertEquals(0, saveClicks[0]);
+        assertFalse(activity.isFinishing());
+    }
+
+    @Test public void manualAddIgnoresStaleSoftwareActionsAndReturnsPhysicalEnterToItsOwner() {
+        AddActivity activity = start(AddActivity.class);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        layout240(activity);
+        android.widget.EditText name = activity.findViewById(R.id.edit_name);
+        android.widget.EditText seed = activity.findViewById(R.id.edit_seed);
+        View save = activity.findViewById(R.id.btn_save);
+
+        assertTrue(activity.handleManualEditorAction(seed, EditorInfo.IME_ACTION_DONE, null));
+        assertFalse(save.hasFocus());
+        assertTrue(activity.findViewById(R.id.card_manual).performClick());
+        layout240(activity);
+        assertTrue(name.requestFocus());
+        assertTrue(activity.handleManualEditorAction(seed, EditorInfo.IME_ACTION_DONE, null));
+        assertSame(name, decor.findFocus());
+        assertFalse(activity.handleManualEditorAction(name, EditorInfo.IME_ACTION_NEXT,
+                new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)));
+        assertSame(name, decor.findFocus());
+
+        VaultSafetyTest.setWindowFocus(decor, false);
+        assertTrue(activity.handleManualEditorAction(name, EditorInfo.IME_ACTION_NEXT, null));
+        assertFalse(seed.hasFocus());
+        assertFalse(activity.isFinishing());
+    }
+
     @Test public void manualSaveFocusesTheFieldThatNeedsCorrection() {
         AddActivity activity = start(AddActivity.class);
         View decor = activity.getWindow().getDecorView();
