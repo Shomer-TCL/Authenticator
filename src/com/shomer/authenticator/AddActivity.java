@@ -217,13 +217,17 @@ public class AddActivity extends Activity {
     }
 
     private void saveManual() {
-        String name = ((EditText) findViewById(R.id.edit_name)).getText().toString().trim();
-        String seed = ((EditText) findViewById(R.id.edit_seed)).getText().toString().trim();
+        EditText nameField = findViewById(R.id.edit_name);
+        EditText seedField = findViewById(R.id.edit_seed);
+        String name = nameField.getText().toString().trim();
+        String seed = seedField.getText().toString().trim();
         if (name.isEmpty()) {
+            nameField.requestFocus();
             Toast.makeText(this, "Enter a name", Toast.LENGTH_SHORT).show();
             return;
         }
         if (!Base32.isValid(seed)) {
+            seedField.requestFocus();
             Toast.makeText(this, "Invalid Base32 seed", Toast.LENGTH_SHORT).show();
             return;
         }

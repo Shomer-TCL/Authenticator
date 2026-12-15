@@ -369,6 +369,31 @@ public class FlipUiTest {
         assertEquals(restored.getString(R.string.soft_save), text(restored, R.id.soft_right));
     }
 
+    @Test public void manualSaveFocusesTheFieldThatNeedsCorrection() {
+        AddActivity activity = start(AddActivity.class);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        layout240(activity);
+        assertTrue(activity.findViewById(R.id.card_manual).performClick());
+        layout240(activity);
+        android.widget.EditText name = activity.findViewById(R.id.edit_name);
+        android.widget.EditText seed = activity.findViewById(R.id.edit_seed);
+
+        // Save from the seed field with no name. Next D-pad typing belongs in Name.
+        assertTrue(seed.requestFocus());
+        assertSame(seed, decor.findFocus());
+        press(activity, KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertSame(name, decor.findFocus());
+        assertEquals("Enter a name", ShadowToast.getTextOfLatestToast());
+
+        // Save with a name and an empty seed. Focus moves to the invalid seed.
+        name.setText("Synthetic account");
+        press(activity, KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertSame(seed, decor.findFocus());
+        assertEquals("Invalid Base32 seed", ShadowToast.getTextOfLatestToast());
+        assertFalse(activity.isFinishing());
+    }
+
     @Test public void passwordScreenSoftKeys() {
         Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
         i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
