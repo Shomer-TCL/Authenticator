@@ -516,6 +516,14 @@ public class FlipUiTest {
         assertTrue(decor.dispatchKeyEvent(passwordOk(30, KeyEvent.ACTION_UP)));
         assertNotEquals(View.VISIBLE, error.getVisibility());
 
+        // A different physical key cancels OK even if it leaves the focus unchanged.
+        assertTrue(decor.dispatchKeyEvent(passwordOk(40, KeyEvent.ACTION_DOWN)));
+        decor.dispatchKeyEvent(new KeyEvent(41, 41, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0));
+        decor.dispatchKeyEvent(new KeyEvent(41, 42, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT, 0));
+        assertSame(password, decor.findFocus());
+        assertTrue(decor.dispatchKeyEvent(passwordOk(40, KeyEvent.ACTION_UP)));
+        assertNotEquals(View.VISIBLE, error.getVisibility());
+
         // A complete OK gesture still submits and validates empty fields.
         assertTrue(decor.dispatchKeyEvent(passwordOk(50, KeyEvent.ACTION_DOWN)));
         assertTrue(decor.dispatchKeyEvent(passwordOk(50, KeyEvent.ACTION_UP)));

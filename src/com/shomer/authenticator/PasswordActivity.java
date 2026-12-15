@@ -116,10 +116,12 @@ public class PasswordActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        boolean submitKey = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+                || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (!submitKey && e.getAction() == KeyEvent.ACTION_DOWN) submitPress.reset();
         if (SoftKeys.handle(e, new Runnable() { public void run() { onBackPressed(); } }, null)) return true;
-        if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
-                || k == KeyEvent.KEYCODE_NUMPAD_ENTER) {
-            View target = getCurrentFocus();
+        if (submitKey) {
+            View target = hasWindowFocus() ? getCurrentFocus() : null;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 submitPress.arm(target, k, e.getDeviceId(), e.getScanCode(), e.getSource(),
                         e.getDownTime(), e.isCanceled());
