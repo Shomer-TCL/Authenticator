@@ -321,6 +321,23 @@ public class FlipUiTest {
         assertFalse(a.isFinishing());
     }
 
+    @Test public void addManualFormAndSaveLabelSurviveRecreation() {
+        org.robolectric.android.controller.ActivityController<AddActivity> controller =
+                Robolectric.buildActivity(AddActivity.class).setup();
+        AddActivity first = controller.get();
+        assertEquals(View.GONE, first.findViewById(R.id.manual_form).getVisibility());
+        assertEquals("", text(first, R.id.soft_right));
+        assertTrue(first.findViewById(R.id.card_manual).performClick());
+        assertEquals(View.VISIBLE, first.findViewById(R.id.manual_form).getVisibility());
+        assertEquals(first.getString(R.string.soft_save), text(first, R.id.soft_right));
+
+        controller.recreate();
+        AddActivity restored = controller.get();
+        assertNotSame(first, restored);
+        assertEquals(View.VISIBLE, restored.findViewById(R.id.manual_form).getVisibility());
+        assertEquals(restored.getString(R.string.soft_save), text(restored, R.id.soft_right));
+    }
+
     @Test public void passwordScreenSoftKeys() {
         Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
         i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);

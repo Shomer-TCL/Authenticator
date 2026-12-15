@@ -32,6 +32,8 @@ public class AddActivity extends Activity {
     private static final int REQ_PICK_IMAGE  = 202;
     private static final int REQ_PERM_CAMERA = 301;
 
+    private static final String STATE_MANUAL_FORM_VISIBLE = "manualFormVisible";
+
     private View manualForm;
     private Uri pendingPhotoUri;
 
@@ -42,6 +44,9 @@ public class AddActivity extends Activity {
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
         manualForm = findViewById(R.id.manual_form);
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE)) {
+            showManualForm();
+        }
 
         findViewById(R.id.btn_back).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
@@ -49,8 +54,7 @@ public class AddActivity extends Activity {
 
         findViewById(R.id.card_manual).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                manualForm.setVisibility(View.VISIBLE);
-                SoftKeys.label(AddActivity.this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
+                showManualForm();
                 EditText n = findViewById(R.id.edit_name);
                 n.requestFocus();
             }
@@ -67,6 +71,17 @@ public class AddActivity extends Activity {
         ((Button) findViewById(R.id.btn_save)).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { saveManual(); }
         });
+    }
+
+    private void showManualForm() {
+        manualForm.setVisibility(View.VISIBLE);
+        SoftKeys.label(this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean(STATE_MANUAL_FORM_VISIBLE, manualForm.getVisibility() == View.VISIBLE);
     }
 
     // ── Camera ────────────────────────────────────────────────────────────
@@ -155,8 +170,7 @@ public class AddActivity extends Activity {
         if (parsed == null) {
             // Maybe the QR is just a Base32 secret — prefill manual form
             if (Base32.isValid(text)) {
-                manualForm.setVisibility(View.VISIBLE);
-                SoftKeys.label(AddActivity.this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
+                showManualForm();
                 ((EditText) findViewById(R.id.edit_seed)).setText(text);
                 ((EditText) findViewById(R.id.edit_name)).requestFocus();
                 Toast.makeText(this,
