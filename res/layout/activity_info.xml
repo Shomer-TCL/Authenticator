@@ -114,7 +114,7 @@
                 android:id="@+id/btn_repo"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:text="App Repository"
+                android:text="@string/info_upstream_repo_label"
                 style="@style/BtnOutline"
                 android:nextFocusUp="@+id/btn_github" />
 

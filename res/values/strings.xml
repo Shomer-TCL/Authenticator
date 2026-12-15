@@ -60,6 +60,7 @@
     <string name="add_picture_unavailable">Image picker is unavailable. You can enter the account manually.</string>
     <string name="info_link_unavailable">No app can open this link.</string>
     <string name="info_github_url">https://github.com/flipphoneguy</string>
+    <string name="info_upstream_repo_label">Upstream repository</string>
     <string name="info_repo_url">https://github.com/flipphoneguy/totp_app</string>
     <string name="info_author">by flipphoneguy</string>
 
