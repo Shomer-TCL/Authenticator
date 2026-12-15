@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private EntryAdapter adapter;
     private final RowHighlight highlight = new RowHighlight();
     private final AccountPress<TotpEntry> accountPress = new AccountPress<>();
+    private final AccountPress<VaultPresentation.State> optionsPress = new AccountPress<>();
     private final AccountPress<VaultPresentation.State> recoveryPress = new AccountPress<>();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -105,6 +106,22 @@ public class MainActivity extends Activity {
             accountPress.reset();
             recoveryPress.reset();
         }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && !SoftKeys.isRight(event.getKeyCode())) {
+            optionsPress.reset();
+        }
+        if (SoftKeys.isRight(event.getKeyCode()) && !vaultState.recovery()) {
+            VaultPresentation.State target = hasWindowFocus() && vaultState.readable() ? vaultState : null;
+            int key = event.getKeyCode(), device = event.getDeviceId();
+            int scan = event.getScanCode(), source = event.getSource();
+            long down = event.getDownTime();
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                optionsPress.arm(target, key, device, scan, source, down, event.isCanceled());
+            } else if (event.getAction() == KeyEvent.ACTION_UP &&
+                    optionsPress.release(target, key, device, scan, source, down, event.isCanceled())) {
+                showOptions();
+            }
+            return true;
+        }
         if (vaultState.recovery()) {
             if (Dpad.isOk(event.getKeyCode())) return handleRecoveryKey(event);
             if (SoftKeys.handle(event, this::finish, null)) return true;
@@ -112,7 +129,7 @@ public class MainActivity extends Activity {
         }
         if (SoftKeys.handle(event,
                 new Runnable() { @Override public void run() { openAdd(); } },
-                new Runnable() { @Override public void run() { showOptions(); } })) return true;
+                null)) return true;
         if (Dpad.stepList(listView, event)) return true;
         return super.dispatchKeyEvent(event);
     }
@@ -160,6 +177,7 @@ public class MainActivity extends Activity {
         if (!focused) {
             accountPress.reset();
             recoveryPress.reset();
+            optionsPress.reset();
         }
     }
 
@@ -385,6 +403,7 @@ public class MainActivity extends Activity {
         int previousPosition = uniqueAccountPosition(entries, previouslyVisible);
         accountPress.reset();
         recoveryPress.reset();
+        optionsPress.reset();
         ui.removeCallbacks(tick);
         VaultPresentation result = VaultPresentation.reopen(() -> EntryStore.openForDisplay(this));
         vaultState = result.state;

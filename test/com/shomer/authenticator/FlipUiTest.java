@@ -154,7 +154,12 @@ public class FlipUiTest {
                 + ", touch=" + accounts.isInTouchMode() + ", list shown=" + accounts.isShown()
                 + ", row shown=" + (row != null && row.isShown()) + ")",
                 selected >= 0 && row != null && row.isShown());
-        press(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        VaultSafetyTest.setWindowFocus(a.getWindow().getDecorView(), true);
+        Object prior = ShadowDialog.getLatestDialog();
+        long down = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, 0));
+        assertSame("an orphan right release must not open Options", prior, ShadowDialog.getLatestDialog());
+        press(a.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_RIGHT);
         AlertDialog d = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotNull(d);
         assertTrue(d.isShowing());
@@ -254,7 +259,7 @@ public class FlipUiTest {
         VaultSafetyTest.setWindowFocus(window, true);
         assertEquals(0, accounts.getSelectedItemPosition());
         assertTrue(accounts.getChildAt(0).isShown());
-        press(a, KeyEvent.KEYCODE_SOFT_RIGHT);
+        press(a.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_RIGHT);
         AlertDialog options = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotSame(dialog, options);
         assertTrue(options.isShowing());
