@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 
 import java.io.File;
@@ -88,6 +89,42 @@ public class BackupFlowTest {
             activity.onActivityResult(activity.request, Activity.RESULT_CANCELED, null);
             assertArrayEquals(new char[held.length], held);
             assertNull(ReflectionHelpers.getField(activity, "pendingExportPw"));
+            assertEquals(previous, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
+        } finally {
+            ReflectionHelpers.setStaticField(App.class, "sSubIntents", previous);
+        }
+    }
+
+    @Test public void backupPasswordImeDoneUsesFocusedDialogAndExistingValidation() {
+        PickerSettings activity = Robolectric.buildActivity(PickerSettings.class).setup().get();
+        int previous = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
+        try {
+            assertTrue(activity.findViewById(R.id.btn_export_enc).performClick());
+            AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
+            View decor = prompt.getWindow().getDecorView();
+            EditText input = findInput(decor);
+            assertNotNull(input);
+            assertEquals(activity.getString(R.string.backup_password_hint), input.getHint());
+            assertEquals(EditorInfo.IME_ACTION_DONE, input.getImeOptions() & EditorInfo.IME_MASK_ACTION);
+
+            VaultSafetyTest.setWindowFocus(decor, true);
+            assertTrue(input.requestFocus());
+            input.onEditorAction(EditorInfo.IME_ACTION_DONE);
+            assertEquals(activity.getString(R.string.backup_password_required), input.getError());
+            assertTrue(prompt.isShowing());
+            input.setText("synthetic-fixture");
+
+            VaultSafetyTest.setWindowFocus(decor, false);
+            input.onEditorAction(EditorInfo.IME_ACTION_DONE);
+            assertEquals(0, activity.attempts);
+            assertTrue(prompt.isShowing());
+
+            VaultSafetyTest.setWindowFocus(decor, true);
+            assertTrue(input.requestFocus());
+            input.onEditorAction(EditorInfo.IME_ACTION_DONE);
+            assertEquals(1, activity.attempts);
+            assertFalse(prompt.isShowing());
+            activity.onActivityResult(activity.request, Activity.RESULT_CANCELED, null);
             assertEquals(previous, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));
         } finally {
             ReflectionHelpers.setStaticField(App.class, "sSubIntents", previous);

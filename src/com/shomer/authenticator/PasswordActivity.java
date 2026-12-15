@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -62,7 +63,33 @@ public class PasswordActivity extends Activity {
             @Override public void onClick(View v) { submit(err); }
         });
 
+        // Touch keyboards send a named action without a hardware KeyEvent.
+        // Keep all physical Enter/OK handling in the existing owned press path.
+        if (mode == MODE_SET) {
+            pw.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+            pw.setOnEditorActionListener((field, action, event) -> {
+                if (event != null || action != EditorInfo.IME_ACTION_NEXT) return false;
+                if (isActiveEditor(field)) pw2.requestFocus();
+                return true;
+            });
+            pw2.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            pw2.setOnEditorActionListener((field, action, event) -> handleEditorSubmit(field, action, event));
+        } else {
+            pw.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            pw.setOnEditorActionListener((field, action, event) -> handleEditorSubmit(field, action, event));
+        }
+
         pw.requestFocus();
+    }
+
+    private boolean handleEditorSubmit(TextView field, int action, KeyEvent event) {
+        if (event != null || action != EditorInfo.IME_ACTION_DONE) return false;
+        if (isActiveEditor(field)) submit(errView);
+        return true;
+    }
+
+    private boolean isActiveEditor(TextView field) {
+        return hasWindowFocus() && !isFinishing() && field.hasFocus() && field.isShown();
     }
 
     private void submit(TextView err) {

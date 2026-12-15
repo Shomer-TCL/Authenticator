@@ -10,6 +10,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -723,6 +724,54 @@ public class FlipUiTest {
         press(decor, KeyEvent.KEYCODE_SOFT_LEFT);
         assertTrue(a.isFinishing());
     }
+    @Test public void passwordSetImeNextMovesFocusAndDoneUsesNormalValidation() {
+        Intent intent = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
+        intent.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
+        PasswordActivity activity = Robolectric.buildActivity(PasswordActivity.class, intent).setup().get();
+        layout240(activity);
+        View decor = activity.getWindow().getDecorView();
+        VaultSafetyTest.setWindowFocus(decor, true);
+        android.widget.EditText first = activity.findViewById(R.id.edit_password);
+        android.widget.EditText confirmation = activity.findViewById(R.id.edit_password_confirm);
+        View error = activity.findViewById(R.id.error_text);
+        assertTrue(first.requestFocus());
+        assertEquals(EditorInfo.IME_ACTION_NEXT, first.getImeOptions() & EditorInfo.IME_MASK_ACTION);
+        assertEquals(EditorInfo.IME_ACTION_DONE, confirmation.getImeOptions() & EditorInfo.IME_MASK_ACTION);
+
+        first.setText("synthetic-fixture");
+        first.onEditorAction(EditorInfo.IME_ACTION_NEXT);
+        assertSame(confirmation, decor.findFocus());
+        assertNotEquals(View.VISIBLE, error.getVisibility());
+        confirmation.onEditorAction(EditorInfo.IME_ACTION_DONE);
+        assertEquals(View.VISIBLE, error.getVisibility());
+        assertFalse(activity.isFinishing());
+        assertFalse(EntryStore.hasActivePassword());
+    }
+
+    @Test public void passwordUnlockImeDoneRequiresFocusedWindowAndStillUnlocksSyntheticVault() throws Exception {
+        ScreensShotTest.seed(1);
+        EntryStore.clearActivePassword();
+        PasswordActivity activity = start(PasswordActivity.class);
+        layout240(activity);
+        View decor = activity.getWindow().getDecorView();
+        android.widget.EditText field = activity.findViewById(R.id.edit_password);
+        assertTrue(field.requestFocus());
+        field.setText("test1234"); // fixture-only password from ScreensShotTest.seed
+        assertEquals(EditorInfo.IME_ACTION_DONE, field.getImeOptions() & EditorInfo.IME_MASK_ACTION);
+
+        VaultSafetyTest.setWindowFocus(decor, false);
+        field.onEditorAction(EditorInfo.IME_ACTION_DONE);
+        assertFalse(activity.isFinishing());
+        assertFalse(EntryStore.hasActivePassword());
+
+        VaultSafetyTest.setWindowFocus(decor, true);
+        assertTrue(field.requestFocus());
+        field.onEditorAction(EditorInfo.IME_ACTION_DONE);
+        assertEquals(Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
+        assertTrue(activity.isFinishing());
+        assertTrue(EntryStore.hasActivePassword());
+    }
+
     @Test public void passwordValidationFocusesTheFieldToCorrect() {
         Intent i = new Intent(RuntimeEnvironment.getApplication(), PasswordActivity.class);
         i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);

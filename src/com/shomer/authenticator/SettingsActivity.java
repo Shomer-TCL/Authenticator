@@ -11,6 +11,7 @@ import android.view.KeyEvent;
 import android.widget.ScrollView;
 import android.text.InputType;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -197,7 +198,7 @@ public class SettingsActivity extends Activity {
 
     // ── Export encrypted ───────────────────────────────────────────────────
     private void exportEncrypted() {
-        promptPassword("Backup password", new PwCallback() {
+        promptPassword(R.string.backup_choose_password, new PwCallback() {
             @Override public void onPassword(char[] pw) {
                 clearExportPassword();
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -244,7 +245,7 @@ public class SettingsActivity extends Activity {
         }
 
         if (CryptoUtil.isPasswordEncrypted(content)) {
-            promptPassword("Backup password", pw -> importEncryptedBackup(content, pw));
+            promptPassword(R.string.backup_enter_password, pw -> importEncryptedBackup(content, pw));
         } else {
             mergeImported(content);
         }
@@ -303,8 +304,10 @@ public class SettingsActivity extends Activity {
     // ── Password prompt ────────────────────────────────────────────────────
     private interface PwCallback { void onPassword(char[] pw); }
 
-    private void promptPassword(String title, final PwCallback cb) {
+    private void promptPassword(int title, final PwCallback cb) {
         final EditText e = new EditText(this);
+        e.setHint(R.string.backup_password_hint);
+        e.setImeOptions(EditorInfo.IME_ACTION_DONE);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         e.setPadding(pad, pad, pad, pad);
@@ -317,7 +320,8 @@ public class SettingsActivity extends Activity {
             .show());
         e.requestFocus();
         dialog.setOnDismissListener(ignored -> e.getText().clear());
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        View accept = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        accept.setOnClickListener(v -> {
             if (e.length() == 0) {
                 e.requestFocus();
                 e.setError(getString(R.string.backup_password_required));
@@ -332,6 +336,11 @@ public class SettingsActivity extends Activity {
             } finally {
                 Arrays.fill(password, '\0');
             }
+        });
+        e.setOnEditorActionListener((field, action, event) -> {
+            if (event != null || action != EditorInfo.IME_ACTION_DONE) return false;
+            if (dialog.isShowing() && e.hasFocus() && e.hasWindowFocus()) accept.performClick();
+            return true;
         });
     }
 
