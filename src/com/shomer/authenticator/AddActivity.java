@@ -2,6 +2,7 @@ package com.shomer.authenticator;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -39,6 +40,7 @@ public class AddActivity extends Activity {
     private final AccountPress<View> savePress = new AccountPress<>();
     private Uri pendingPhotoUri;
     private File pendingPhoto;
+    private AlertDialog replaceSeedDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -199,12 +201,7 @@ public class AddActivity extends Activity {
         if (parsed == null) {
             // Maybe the QR is just a Base32 secret — prefill manual form
             if (Base32.isValid(text)) {
-                showManualForm();
-                ((EditText) findViewById(R.id.edit_seed)).setText(text);
-                ((EditText) findViewById(R.id.edit_name)).requestFocus();
-                Toast.makeText(this,
-                    "Detected raw seed — enter a name and Save.",
-                    Toast.LENGTH_LONG).show();
+                offerScannedSeed(text);
             } else {
                 Toast.makeText(this, R.string.import_invalid_qr,
                         Toast.LENGTH_LONG).show();
@@ -215,6 +212,36 @@ public class AddActivity extends Activity {
         OtpImportDialog.show(this, parsed, new Runnable() {
             @Override public void run() { addAndFinish(parsed); }
         });
+    }
+
+    private void offerScannedSeed(String scanned) {
+        EditText seed = findViewById(R.id.edit_seed);
+        String current = seed.getText().toString();
+        if (current.trim().isEmpty() || current.equals(scanned)) {
+            fillScannedSeed(scanned);
+            return;
+        }
+        if (replaceSeedDialog != null || isFinishing()) return;
+        AlertDialog dialog = SoftKeys.wire(new AlertDialog.Builder(this)
+                .setTitle(R.string.add_replace_seed_title)
+                .setMessage(R.string.add_replace_seed_message)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .setPositiveButton(R.string.add_replace_seed_action, (ignored, which) -> {
+                    // If the draft changed while awaiting an answer, leave it alone.
+                    if (current.contentEquals(seed.getText())) fillScannedSeed(scanned);
+                })
+                .show());
+        replaceSeedDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (replaceSeedDialog == dialog) replaceSeedDialog = null;
+        });
+    }
+
+    private void fillScannedSeed(String scanned) {
+        showManualForm();
+        ((EditText) findViewById(R.id.edit_seed)).setText(scanned);
+        findViewById(R.id.edit_name).requestFocus();
+        Toast.makeText(this, R.string.add_raw_seed_review, Toast.LENGTH_LONG).show();
     }
 
     private void clearCameraPhoto() {
@@ -305,6 +332,7 @@ public class AddActivity extends Activity {
     protected void onPause() {
         leftPress.clear();
         savePress.reset();
+        if (replaceSeedDialog != null) replaceSeedDialog.dismiss();
         super.onPause();
     }
 

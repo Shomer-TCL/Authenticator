@@ -52,6 +52,10 @@
     <string name="info_github_label">GitHub</string>
     <string name="add_camera_unavailable">Camera not available. Pick a picture or enter the account manually.</string>
     <string name="add_image_read_failed">Could not read the image. Pick another picture or enter the account manually.</string>
+    <string name="add_replace_seed_title">Replace the typed seed?</string>
+    <string name="add_replace_seed_message">The QR code contains a different seed. Replace the unsaved seed in this form?</string>
+    <string name="add_replace_seed_action">Replace</string>
+    <string name="add_raw_seed_review">Seed filled in. Check the name and choose Save to add the account.</string>
     <string name="add_picture_unavailable">Image picker is unavailable. You can enter the account manually.</string>
     <string name="info_link_unavailable">No app can open this link.</string>
     <string name="info_github_url">https://github.com/flipphoneguy</string>

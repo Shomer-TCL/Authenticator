@@ -584,6 +584,52 @@ public class FlipUiTest {
         }
     }
 
+    @Test public void rawScanWithAnEmptyDraftFillsWithoutSaving() throws Exception {
+        AddActivity activity = start(AddActivity.class);
+        String scanned = "JBSWY3DPEHPK3PXP"; // synthetic QR fixture text only
+        Object prior = ShadowDialog.getLatestDialog();
+        ReflectionHelpers.callInstanceMethod(activity, "offerScannedSeed",
+                ClassParameter.from(String.class, scanned));
+        assertEquals(scanned, text(activity, R.id.edit_seed));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.manual_form).getVisibility());
+        assertSame(prior, ShadowDialog.getLatestDialog());
+        assertEquals(activity.getString(R.string.add_raw_seed_review), ShadowToast.getTextOfLatestToast());
+        assertTrue(EntryStore.load(activity).isEmpty());
+    }
+
+    @Test public void rawScanRequiresConfirmationBeforeReplacingTypedDraftButStillDoesNotSave() throws Exception {
+        AddActivity activity = start(AddActivity.class);
+        assertTrue(activity.findViewById(R.id.card_manual).performClick());
+        android.widget.EditText name = activity.findViewById(R.id.edit_name);
+        android.widget.EditText seed = activity.findViewById(R.id.edit_seed);
+        String original = "MZXW6YTBOI"; // synthetic
+        String scanned = "JBSWY3DPEHPK3PXP"; // synthetic
+        name.setText("Synthetic draft");
+        seed.setText(original);
+
+        ReflectionHelpers.callInstanceMethod(activity, "offerScannedSeed",
+                ClassParameter.from(String.class, scanned));
+        AlertDialog first = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertTrue(first.isShowing());
+        assertEquals(activity.getString(R.string.add_replace_seed_message),
+                ((TextView) first.findViewById(android.R.id.message)).getText().toString());
+        assertEquals(original, seed.getText().toString());
+        first.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(original, seed.getText().toString());
+
+        ReflectionHelpers.callInstanceMethod(activity, "offerScannedSeed",
+                ClassParameter.from(String.class, scanned));
+        AlertDialog second = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotSame(first, second);
+        second.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        ShadowLooper.idleMainLooper();
+        assertEquals(scanned, seed.getText().toString());
+        assertEquals("Synthetic draft", name.getText().toString());
+        assertFalse(activity.isFinishing());
+        assertTrue(EntryStore.load(activity).isEmpty());
+    }
+
     public static class RecordingCameraAdd extends AddActivity {
         Intent capture;
         int request;
