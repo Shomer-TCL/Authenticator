@@ -437,6 +437,39 @@ public class FlipUiTest {
         }
     }
 
+    @Test public void scrollStepDoesNotConsumeDirectionWhenTargetRejectsFocus() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        android.widget.ScrollView page = new android.widget.ScrollView(activity);
+        page.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        android.widget.LinearLayout rows = new android.widget.LinearLayout(activity);
+        rows.setOrientation(android.widget.LinearLayout.VERTICAL);
+        View first = new View(activity);
+        first.setFocusableInTouchMode(true);
+        final boolean[] accept = {false};
+        View second = new View(activity) {
+            @Override public boolean requestFocus(int direction, android.graphics.Rect previous) {
+                return accept[0] && super.requestFocus(direction, previous);
+            }
+        };
+        second.setFocusableInTouchMode(true);
+        rows.addView(first, new android.widget.LinearLayout.LayoutParams(200, 40));
+        rows.addView(second, new android.widget.LinearLayout.LayoutParams(200, 40));
+        page.addView(rows);
+        activity.setContentView(page);
+        int width = View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY);
+        int height = View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY);
+        page.measure(width, height);
+        page.layout(0, 0, 200, 160);
+        assertTrue(first.requestFocus());
+        assertFalse(page.canScrollVertically(1));
+        KeyEvent down = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(com.shomer.authenticator.dpad.Dpad.stepScroll(page, down));
+        assertSame(first, page.findFocus());
+        accept[0] = true;
+        assertTrue(com.shomer.authenticator.dpad.Dpad.stepScroll(page, down));
+        assertSame(second, page.findFocus());
+    }
+
     @Test public void addManualFormAndSaveLabelSurviveRecreation() {
         org.robolectric.android.controller.ActivityController<AddActivity> controller =
                 Robolectric.buildActivity(AddActivity.class).setup();

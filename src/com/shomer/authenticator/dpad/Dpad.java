@@ -74,7 +74,7 @@ public final class Dpad {
      * If the focused view scrolls out of sight, focus falls back to a visible
      * view (or the page itself) so OK never acts on something unseen.
      * Returns false when focus is outside the page, or when the page cannot
-     * move that way and has nothing more to focus (focus may then leave it).
+     * move that way and no target accepts focus (focus may then leave it).
      */
     public static boolean stepScroll(ScrollView scroll, KeyEvent event) {
         int keyCode = event.getKeyCode();
@@ -102,21 +102,17 @@ public final class Dpad {
             next = finder.findNextFocusFromRect(scroll,
                 new Rect(0, edge, scroll.getWidth(), edge), direction);
         }
+        boolean nearCandidate = false;
         if (next != null) {
             Rect r = new Rect();
             next.getDrawingRect(r);
             scroll.offsetDescendantRectToMyCoords(next, r);
-            boolean near = down ? r.top <= viewBottom + step : r.bottom >= viewTop - step;
-            if (near) {
-                next.requestFocus(direction);
-                return true;
-            }
+            nearCandidate = down ? r.top <= viewBottom + step : r.bottom >= viewTop - step;
+            if (nearCandidate && next.requestFocus(direction)) return true;
         }
 
         if (!scroll.canScrollVertically(down ? 1 : -1)) {
-            if (next == null) return false;
-            next.requestFocus(direction);
-            return true;
+            return !nearCandidate && next != null && next.requestFocus(direction);
         }
         scroll.scrollBy(0, down ? step : -step);
 
