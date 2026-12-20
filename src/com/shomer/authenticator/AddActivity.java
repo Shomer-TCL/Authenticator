@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -11,6 +12,8 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.KeyEvent;
 import android.widget.ScrollView;
 import android.provider.MediaStore;
@@ -23,7 +26,10 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.shomer.authenticator.dpad.Dpad;
 import com.shomer.authenticator.dpad.SoftKeys;
@@ -43,6 +49,8 @@ public class AddActivity extends Activity {
     private Uri pendingPhotoUri;
     private File pendingPhoto;
     private AlertDialog replaceSeedDialog;
+    private final ExecutorService qrWorker = Executors.newSingleThreadExecutor();
+    private Object qrOwner;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -118,7 +126,7 @@ public class AddActivity extends Activity {
 
     // ── Camera ────────────────────────────────────────────────────────────
     private void launchCamera() {
-        if (pendingPhoto != null) return;
+        if (pendingPhoto != null || qrOwner != null) return;
         if (Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -156,6 +164,7 @@ public class AddActivity extends Activity {
     }
 
     private void launchPicker() {
+        if (qrOwner != null) return;
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType("image/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -178,37 +187,52 @@ public class AddActivity extends Activity {
             return;
         }
 
-        Uri imageUri = null;
-        if (req == REQ_CAMERA && pendingPhotoUri != null) {
-            imageUri = pendingPhotoUri;
-        } else if (req == REQ_PICK_IMAGE && data != null && data.getData() != null) {
-            imageUri = data.getData();
-        }
-
-        Bitmap bmp = null;
-        if (imageUri != null) {
-            try {
-                bmp = decodeSubsampled(imageUri, 1280);
-            } catch (Exception e) {
-                Toast.makeText(this, R.string.add_image_read_failed, Toast.LENGTH_LONG).show();
-                return;
-            } finally {
-                if (req == REQ_CAMERA) clearCameraPhoto();
-            }
-        } else if (req == REQ_CAMERA) {
-            clearCameraPhoto();
-        }
-
-        if (bmp == null) {
-            Toast.makeText(this, "Could not load image", Toast.LENGTH_SHORT).show();
+        final Uri imageUri = req == REQ_CAMERA ? pendingPhotoUri : data == null ? null : data.getData();
+        // Transfer ownership of this particular camera file to its decode task.
+        // A later activity or camera result must never clean up that task's file.
+        final File cameraPhoto = req == REQ_CAMERA ? takeCameraPhoto() : null;
+        if (imageUri == null || qrOwner != null) {
+            if (cameraPhoto != null) cameraPhoto.delete();
+            if (imageUri == null) Toast.makeText(this, "Could not load image", Toast.LENGTH_SHORT).show();
             return;
         }
 
-        String text;
-        try {
-            text = QrDecoder.decode(bmp);
-        } finally {
-            bmp.recycle();
+        final Object owner = new Object();
+        qrOwner = owner;
+        final Context app = getApplicationContext();
+        final Handler main = new Handler(Looper.getMainLooper());
+        final WeakReference<AddActivity> activity = new WeakReference<>(this);
+        Toast.makeText(this, "Reading QR image…", Toast.LENGTH_SHORT).show();
+        qrWorker.execute(() -> {
+            String decoded = null;
+            boolean readError = false;
+            Bitmap bitmap = null;
+            try {
+                bitmap = decodeSubsampled(app, imageUri, 1280);
+                if (bitmap == null) readError = true;
+                else decoded = QrDecoder.decode(bitmap);
+            } catch (Exception | OutOfMemoryError e) {
+                readError = true;
+            } finally {
+                if (bitmap != null) bitmap.recycle();
+                if (cameraPhoto != null) cameraPhoto.delete();
+            }
+            final String text = decoded;
+            final boolean failed = readError;
+            main.post(() -> {
+                AddActivity target = activity.get();
+                if (target != null) target.finishQrDecode(owner, text, failed);
+            });
+        });
+    }
+
+    private void finishQrDecode(Object owner, String text, boolean failed) {
+        if (qrOwner != owner) return;
+        qrOwner = null;
+        if (isFinishing() || isDestroyed()) return;
+        if (failed) {
+            Toast.makeText(this, R.string.add_image_read_failed, Toast.LENGTH_LONG).show();
+            return;
         }
         if (text == null) {
             Toast.makeText(this, "No QR code found in image", Toast.LENGTH_LONG).show();
@@ -263,6 +287,11 @@ public class AddActivity extends Activity {
     }
 
     private void clearCameraPhoto() {
+        File photo = takeCameraPhoto();
+        if (photo != null) photo.delete();
+    }
+
+    private File takeCameraPhoto() {
         if (pendingPhotoUri != null) {
             try {
                 revokeUriPermission(pendingPhotoUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -272,21 +301,23 @@ public class AddActivity extends Activity {
                 pendingPhotoUri = null;
             }
         }
-        if (pendingPhoto != null) {
-            pendingPhoto.delete();
-            pendingPhoto = null;
-        }
+        final File photo = pendingPhoto;
+        pendingPhoto = null;
+        return photo;
     }
 
     @Override protected void onDestroy() {
+        qrOwner = null;
+        // Let an active task close its stream and remove its own cache file.
+        qrWorker.shutdown();
         if (isFinishing()) clearCameraPhoto();
         super.onDestroy();
     }
 
-    private Bitmap decodeSubsampled(Uri uri, int targetMaxEdge) throws Exception {
+    private static Bitmap decodeSubsampled(Context context, Uri uri, int targetMaxEdge) throws Exception {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        InputStream in = getContentResolver().openInputStream(uri);
+        InputStream in = context.getContentResolver().openInputStream(uri);
         try {
             BitmapFactory.decodeStream(in, null, bounds);
         } finally {
@@ -299,7 +330,7 @@ public class AddActivity extends Activity {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inSampleSize = sample;
         opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        InputStream in2 = getContentResolver().openInputStream(uri);
+        InputStream in2 = context.getContentResolver().openInputStream(uri);
         try {
             return BitmapFactory.decodeStream(in2, null, opts);
         } finally {

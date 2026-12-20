@@ -13,6 +13,7 @@ import android.text.InputType;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -197,7 +198,7 @@ public class SettingsActivity extends Activity {
 
     // ── Export encrypted ───────────────────────────────────────────────────
     private void exportEncrypted() {
-        promptPassword(R.string.backup_choose_password, false, new PwCallback() {
+        promptPassword(R.string.backup_choose_password, false, true, new PwCallback() {
             @Override public int onPassword(char[] pw) {
                 clearExportPassword();
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -252,7 +253,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void promptEncryptedImport(String wire) {
-        promptPassword(R.string.backup_enter_password, true, pw -> importEncryptedBackup(wire, pw));
+        promptPassword(R.string.backup_enter_password, true, false, pw -> importEncryptedBackup(wire, pw));
     }
 
     private int importEncryptedBackup(String wire, char[] password) {
@@ -309,7 +310,8 @@ public class SettingsActivity extends Activity {
     /** Returns an inline error resource to retry, or zero when the attempt is finished. */
     private interface PwCallback { int onPassword(char[] pw); }
 
-    private void promptPassword(int title, boolean retryOnError, final PwCallback cb) {
+    private void promptPassword(int title, boolean retryOnError, boolean confirm,
+                                final PwCallback cb) {
         final EditText e = new EditText(this);
         e.setHint(R.string.backup_password_hint);
         e.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -317,19 +319,46 @@ public class SettingsActivity extends Activity {
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         e.setPadding(pad, pad, pad, pad);
 
+        final EditText confirmation = confirm ? new EditText(this) : null;
+        final View fields;
+        if (confirmation != null) {
+            confirmation.setHint(R.string.hint_password_confirm);
+            confirmation.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            confirmation.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            confirmation.setPadding(pad, pad, pad, pad);
+            e.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+            LinearLayout pair = new LinearLayout(this);
+            pair.setOrientation(LinearLayout.VERTICAL);
+            pair.addView(e);
+            pair.addView(confirmation);
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(pair);
+            fields = scroll;
+        } else {
+            fields = e;
+        }
+
         AlertDialog dialog = SoftKeys.wire(new AlertDialog.Builder(this)
             .setTitle(title)
-            .setView(e)
+            .setView(fields)
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(R.string.btn_cancel, null)
             .show());
         e.requestFocus();
-        dialog.setOnDismissListener(ignored -> e.getText().clear());
+        dialog.setOnDismissListener(ignored -> {
+            e.getText().clear();
+            if (confirmation != null) confirmation.getText().clear();
+        });
         View accept = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         accept.setOnClickListener(v -> {
             if (e.length() == 0) {
                 e.requestFocus();
                 e.setError(getString(R.string.backup_password_required));
+                return;
+            }
+            if (confirmation != null && !android.text.TextUtils.equals(e.getText(), confirmation.getText())) {
+                confirmation.requestFocus();
+                confirmation.setError("Passwords don't match.");
                 return;
             }
             char[] password = new char[e.length()];
@@ -352,10 +381,26 @@ public class SettingsActivity extends Activity {
             }
         });
         e.setOnEditorActionListener((field, action, event) -> {
-            if (event != null || action != EditorInfo.IME_ACTION_DONE) return false;
-            if (dialog.isShowing() && e.hasFocus() && e.hasWindowFocus()) accept.performClick();
-            return true;
+            if (event != null || !dialog.isShowing() || !e.hasFocus() || !e.hasWindowFocus()) return false;
+            if (confirmation != null && action == EditorInfo.IME_ACTION_NEXT) {
+                confirmation.requestFocus();
+                return true;
+            }
+            if (confirmation == null && action == EditorInfo.IME_ACTION_DONE) {
+                accept.performClick();
+                return true;
+            }
+            return false;
         });
+        if (confirmation != null) {
+            confirmation.setOnEditorActionListener((field, action, event) -> {
+                if (event != null || action != EditorInfo.IME_ACTION_DONE) return false;
+                if (dialog.isShowing() && confirmation.hasFocus() && confirmation.hasWindowFocus()) {
+                    accept.performClick();
+                }
+                return true;
+            });
+        }
     }
 
     private final SoftKeys.BackPress backPress = new SoftKeys.BackPress();
