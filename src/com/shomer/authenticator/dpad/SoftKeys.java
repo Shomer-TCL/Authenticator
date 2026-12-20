@@ -3,8 +3,11 @@ package com.shomer.authenticator.dpad;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.TextView;
 
@@ -34,6 +37,26 @@ public final class SoftKeys {
         set((TextView) a.findViewById(R.id.soft_right), right);
     }
 
+    /** For plain Back-only screens, offer the visible label without adding a D-pad focus stop. */
+    public static void exposeBackLabel(Activity activity) {
+        TextView label = activity.findViewById(R.id.soft_left);
+        ViewGroup.LayoutParams size = label.getLayoutParams();
+        size.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        label.setLayoutParams(size);
+        label.setGravity((label.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
+        label.setOnClickListener(view -> {
+            if (view.isShown() && view.hasWindowFocus() && !activity.isFinishing()) activity.finish();
+        });
+        label.setFocusable(false);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        label.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+    }
+
     private static void set(TextView v, int res) {
         if (v == null) return;
         if (res == 0) v.setText(""); else v.setText(res);
@@ -57,10 +80,22 @@ public final class SoftKeys {
      * (or close), right = its positive button. Call after show().
      */
     public static AlertDialog wire(final AlertDialog d) {
+        final View decor = d.getWindow().getDecorView();
+        final DialogPress press = new DialogPress();
+        decor.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            if (!focused) press.clear();
+        });
         d.setOnKeyListener(new DialogInterface.OnKeyListener() {
             @Override public boolean onKey(DialogInterface di, int keyCode, KeyEvent e) {
-                if (!isLeft(keyCode) && !isRight(keyCode)) return false;
-                if (e.getAction() != KeyEvent.ACTION_UP || e.isCanceled()) return true;
+                if (!isLeft(keyCode) && !isRight(keyCode)) {
+                    if (e.getAction() == KeyEvent.ACTION_DOWN) press.clear();
+                    return false;
+                }
+                if (!d.isShowing() || !decor.hasWindowFocus()) {
+                    press.clear();
+                    return true;
+                }
+                if (!press.release(e)) return true;
                 Button b = d.getButton(isLeft(keyCode)
                         ? DialogInterface.BUTTON_NEGATIVE : DialogInterface.BUTTON_POSITIVE);
                 if (b != null && b.getVisibility() == View.VISIBLE && b.isEnabled()) {
@@ -88,4 +123,53 @@ public final class SoftKeys {
         }
         return d;
     }
+    /** Back-only screens ignore a release inherited from a different window. */
+    public static final class BackPress {
+        private final DialogPress press = new DialogPress();
+        public void clear() { press.clear(); }
+
+        public boolean handle(KeyEvent event, boolean focused, Runnable back) {
+            if (!isLeft(event.getKeyCode())) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) clear();
+                return event.getKeyCode() == KeyEvent.KEYCODE_SOFT_RIGHT;
+            }
+            if (!focused) {
+                clear();
+            } else if (press.release(event)) {
+                back.run();
+            }
+            return true;
+        }
+    }
+
+    /** A dialog only accepts a release that started in that same focused window. */
+    private static final class DialogPress {
+        private boolean armed;
+        private int key, device, scan, source;
+        private long down;
+
+        void clear() { armed = false; }
+
+        boolean release(KeyEvent e) {
+            if (e.isCanceled()) {
+                clear();
+                return false;
+            }
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                armed = true;
+                key = e.getKeyCode();
+                device = e.getDeviceId();
+                scan = e.getScanCode();
+                source = e.getSource();
+                down = e.getDownTime();
+                return false;
+            }
+            if (e.getAction() != KeyEvent.ACTION_UP) return false;
+            boolean matches = armed && key == e.getKeyCode() && device == e.getDeviceId() &&
+                    scan == e.getScanCode() && source == e.getSource() && down == e.getDownTime();
+            clear();
+            return matches;
+        }
+    }
+
 }

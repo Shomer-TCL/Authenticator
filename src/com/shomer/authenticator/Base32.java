@@ -1,5 +1,7 @@
 package com.shomer.authenticator;
 
+import java.util.Locale;
+
 public final class Base32 {
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -7,10 +9,7 @@ public final class Base32 {
 
     public static byte[] decode(String input) {
         if (input == null) throw new IllegalArgumentException("null input");
-        String s = input.replaceAll("[\\s-]", "").toUpperCase();
-        // Strip padding
-        int eq = s.indexOf('=');
-        if (eq >= 0) s = s.substring(0, eq);
+        String s = symbols(input);
         if (s.isEmpty()) return new byte[0];
 
         int outLen = (s.length() * 5) / 8;
@@ -32,12 +31,27 @@ public final class Base32 {
         return out;
     }
 
-    public static boolean isValid(String input) {
-        if (input == null) return false;
-        String s = input.replaceAll("[\\s-]", "").toUpperCase();
+    private static String symbols(String input) {
+        String s = input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+        // Strip padding
         int eq = s.indexOf('=');
         if (eq >= 0) s = s.substring(0, eq);
-        if (s.isEmpty()) return false;
+        return s;
+    }
+
+    public static boolean isValid(String input) {
+        return hasValidSymbols(input, 1);
+    }
+
+    /** Manual Add should reject a value that decodes to zero bytes. */
+    static boolean hasCompleteManualByte(String input) {
+        return hasValidSymbols(input, 2);
+    }
+
+    private static boolean hasValidSymbols(String input, int minimumLength) {
+        if (input == null) return false;
+        String s = symbols(input);
+        if (s.length() < minimumLength) return false;
         for (int i = 0; i < s.length(); i++) {
             if (ALPHABET.indexOf(s.charAt(i)) < 0) return false;
         }

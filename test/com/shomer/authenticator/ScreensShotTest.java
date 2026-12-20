@@ -29,10 +29,13 @@ public class ScreensShotTest {
         // The Android Keystore does not exist under Robolectric, so seed in password mode
         // (PBKDF2 + AES, plain JCE) with the password already unlocked in memory.
         android.content.Context c = RuntimeEnvironment.getApplication();
-        c.getSharedPreferences("totp", android.content.Context.MODE_PRIVATE)
-                .edit().putBoolean("has_password", true).commit();
-        EntryStore.setActivePassword("test1234".toCharArray());
-        EntryStore.save(c, l);
+        char[] password = "test1234".toCharArray();
+        java.io.File vault = new java.io.File(c.getFilesDir(), "entries.enc");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(vault)) {
+            out.write(CryptoUtil.encryptWithPassword(JsonCodec.serialize(l), password)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        EntryStore.unlock(c, password);
     }
 
     private static void shoot(Class<? extends Activity> c, Intent i, String name) throws Exception {

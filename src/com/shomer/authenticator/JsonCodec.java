@@ -24,6 +24,23 @@ public final class JsonCodec {
         return root.toString();
     }
 
+    /** Vault reads must distinguish an invalid structure from a genuinely empty list. */
+    static List<TotpEntry> parseVault(String json) throws Exception {
+        JSONObject root = new JSONObject(json);
+        JSONArray arr = root.getJSONArray("entries");
+        List<TotpEntry> out = new ArrayList<>(arr.length());
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject entry = arr.getJSONObject(i);
+            Object name = entry.get("name");
+            Object seed = entry.get("seed");
+            if (!(name instanceof String) || !(seed instanceof String)) {
+                throw new IllegalArgumentException("Invalid vault entry");
+            }
+            out.add(new TotpEntry((String) name, (String) seed));
+        }
+        return out;
+    }
+
     public static List<TotpEntry> parse(String json) throws Exception {
         List<TotpEntry> out = new ArrayList<>();
         if (json == null || json.trim().isEmpty()) return out;

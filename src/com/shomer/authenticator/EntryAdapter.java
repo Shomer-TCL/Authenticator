@@ -10,6 +10,7 @@ import android.widget.TextView;
 import com.shomer.authenticator.dpad.RowHighlight;
 
 import java.util.List;
+import java.util.Locale;
 
 public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
@@ -40,19 +41,31 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         convertView.setActivated(highlight.isSelected(position));
 
         TotpEntry e = getItem(position);
+        h.boundEntry = e;
         if (e == null) return convertView;
 
         String displayName = e.name == null ? "?" : e.name;
         h.name.setText(displayName);
-        h.avatar.setText(displayName.isEmpty() ? "?" : displayName.substring(0, 1).toUpperCase());
+        h.avatar.setText(AccountBadge.firstLetter(displayName, Locale.getDefault()));
 
         // Format code as "123 456"
-        String c = TotpGenerator.code(e.seed);
-        if (c.length() == 6) c = c.substring(0, 3) + " " + c.substring(3);
+        final long now = displayTimeMillis();
+        String c = TotpGenerator.codeAt(e.seed, now);
+        boolean available = TotpGenerator.isGeneratedCode(c);
+        if (available) c = c.substring(0, 3) + " " + c.substring(3);
         h.code.setText(c);
+        h.code.setContentDescription(available ? null : getContext().getString(R.string.code_unavailable));
 
-        int rem = TotpGenerator.secondsRemaining();
-        h.seconds.setRemaining(rem, 30);
+        h.seconds.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
+        if (!available) {
+            h.seconds.setContentDescription(null);
+            return convertView;
+        }
+
+        int rem = TotpGenerator.secondsRemainingAt(now);
+        h.seconds.setRemaining(rem, TotpGenerator.period());
+        h.seconds.setContentDescription(getContext().getResources()
+                .getQuantityString(R.plurals.code_seconds_remaining, rem, rem));
         if (rem <= 5) {
             h.seconds.setTextColor(getContext().getColorStateList(R.color.row_warn));
         } else {
@@ -62,7 +75,16 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         return convertView;
     }
 
+    long displayTimeMillis() { return System.currentTimeMillis(); }
+
+    /** The account actually drawn in this row, independent of queued adapter updates. */
+    static TotpEntry boundEntry(View row) {
+        Object tag = row == null ? null : row.getTag();
+        return tag instanceof ViewHolder ? ((ViewHolder) tag).boundEntry : null;
+    }
+
     static class ViewHolder {
+        TotpEntry boundEntry;
         TextView avatar;
         TextView name;
         TextView code;

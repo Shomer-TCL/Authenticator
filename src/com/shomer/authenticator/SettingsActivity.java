@@ -2,6 +2,7 @@ package com.shomer.authenticator;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
@@ -10,12 +11,15 @@ import android.view.KeyEvent;
 import android.widget.ScrollView;
 import android.text.InputType;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 import java.util.List;
 
 import com.shomer.authenticator.dpad.Dpad;
@@ -28,12 +32,14 @@ public class SettingsActivity extends Activity {
     private static final int REQ_EXPORT_ENC   = 411;
     private static final int REQ_IMPORT       = 412;
     private Switch swPassword;
+    private char[] pendingExportPw;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
+        SoftKeys.exposeBackLabel(this);
 
         swPassword = findViewById(R.id.sw_password);
         swPassword.setChecked(EntryStore.isPasswordEnabled(this));
@@ -72,7 +78,7 @@ public class SettingsActivity extends Activity {
             i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
             startActivityForResult(i, REQ_SET_PW);
         } else {
-            // Verify before disabling
+            // Ask for explicit confirmation before disabling
             SoftKeys.wire(new AlertDialog.Builder(this)
                 .setTitle("Disable password?")
                 .setMessage("Accounts stay encrypted on disk, but the password prompt will no longer be required. Continue?")
@@ -101,17 +107,60 @@ public class SettingsActivity extends Activity {
             swPassword.setChecked(EntryStore.isPasswordEnabled(this));
             return;
         }
-        if (req == REQ_EXPORT_PLAIN || req == REQ_EXPORT_ENC || req == REQ_IMPORT) {
-            App.endSubIntent();
+        if (req != REQ_EXPORT_PLAIN && req != REQ_EXPORT_ENC && req != REQ_IMPORT) return;
+        App.endSubIntent();
+        if (req == REQ_EXPORT_ENC) {
+            char[] password = pendingExportPw;
+            pendingExportPw = null;
+            try {
+                if (res != RESULT_OK) return;
+                Uri destination = data == null ? null : data.getData();
+                if (destination == null) {
+                    Toast.makeText(this, R.string.backup_no_document, Toast.LENGTH_LONG).show();
+                } else if (password == null) {
+                    // An activity recreated while the picker was open can't recover the
+                    // passphrase. Leave the provider destination untouched and retry.
+                    Toast.makeText(this, R.string.backup_export_restart, Toast.LENGTH_LONG).show();
+                } else {
+                    doExportEncrypted(destination, password);
+                }
+            } finally {
+                if (password != null) Arrays.fill(password, '\0');
+            }
+            return;
         }
 
-        if (res != RESULT_OK || data == null) return;
-        Uri uri = data.getData();
-        if (uri == null) return;
+        if (res != RESULT_OK) return;
+        Uri uri = data == null ? null : data.getData();
+        if (uri == null) {
+            Toast.makeText(this, R.string.backup_no_document, Toast.LENGTH_LONG).show();
+        } else if (req == REQ_EXPORT_PLAIN) {
+            doExportPlain(uri);
+        } else {
+            doImport(uri);
+        }
+    }
 
-        if (req == REQ_EXPORT_PLAIN) doExportPlain(uri);
-        else if (req == REQ_EXPORT_ENC) doExportEncrypted(uri);
-        else if (req == REQ_IMPORT) doImport(uri);
+    private boolean launchDocument(Intent intent, int request) {
+        App.beginSubIntent();
+        try {
+            startActivityForResult(intent, request);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            App.endSubIntent();
+            Toast.makeText(this, R.string.backup_picker_unavailable, Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    private void clearExportPassword() {
+        if (pendingExportPw != null) Arrays.fill(pendingExportPw, '\0');
+        pendingExportPw = null;
+    }
+
+    @Override protected void onDestroy() {
+        clearExportPassword();
+        super.onDestroy();
     }
 
     // ── Export plain ───────────────────────────────────────────────────────
@@ -126,8 +175,7 @@ public class SettingsActivity extends Activity {
                     i.setType("application/json");
                     i.addCategory(Intent.CATEGORY_OPENABLE);
                     i.putExtra(Intent.EXTRA_TITLE, "totp_backup.json");
-                    App.beginSubIntent();
-                    startActivityForResult(i, REQ_EXPORT_PLAIN);
+                    launchDocument(i, REQ_EXPORT_PLAIN);
                 }
             })
             .setNegativeButton(R.string.btn_cancel, null)
@@ -138,9 +186,7 @@ public class SettingsActivity extends Activity {
         try {
             List<TotpEntry> entries = EntryStore.load(this);
             String json = JsonCodec.serialize(entries);
-            OutputStream os = getContentResolver().openOutputStream(uri);
-            os.write(json.getBytes("UTF-8"));
-            os.close();
+            PlainExportOutput.write(getContentResolver().openOutputStream(uri), json);
             Toast.makeText(this, "Exported " + entries.size() + " entries.",
                 Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
@@ -151,34 +197,32 @@ public class SettingsActivity extends Activity {
 
     // ── Export encrypted ───────────────────────────────────────────────────
     private void exportEncrypted() {
-        promptPassword("Backup password", new PwCallback() {
-            @Override public void onPassword(String pw) {
+        promptPassword(R.string.backup_choose_password, false, new PwCallback() {
+            @Override public int onPassword(char[] pw) {
+                clearExportPassword();
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.setType("application/octet-stream");
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.putExtra(Intent.EXTRA_TITLE, "totp_backup.totp1");
-                pendingExportPw = pw;
-                App.beginSubIntent();
-                startActivityForResult(i, REQ_EXPORT_ENC);
+                pendingExportPw = pw.clone();
+                if (!launchDocument(i, REQ_EXPORT_ENC)) clearExportPassword();
+                return 0;
             }
         });
     }
-    private String pendingExportPw;
-
-    private void doExportEncrypted(Uri uri) {
+    private void doExportEncrypted(Uri uri, char[] password) {
         try {
             List<TotpEntry> entries = EntryStore.load(this);
             String json = JsonCodec.serialize(entries);
-            String wire = CryptoUtil.encryptWithPassword(json, pendingExportPw.toCharArray());
-            OutputStream os = getContentResolver().openOutputStream(uri);
-            os.write(wire.getBytes("UTF-8"));
-            os.close();
+            String wire = CryptoUtil.encryptWithPassword(json, password);
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os == null) throw new java.io.IOException("No output stream");
+                os.write(wire.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
             Toast.makeText(this, "Exported (encrypted).", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, "Export failed: " + e.getMessage(),
                 Toast.LENGTH_LONG).show();
-        } finally {
-            pendingExportPw = null;
         }
     }
 
@@ -187,82 +231,144 @@ public class SettingsActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("*/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        App.beginSubIntent();
-        startActivityForResult(i, REQ_IMPORT);
+        launchDocument(i, REQ_IMPORT);
     }
 
     private void doImport(final Uri uri) {
-        try {
-            String content = EntryStore.readAll(getContentResolver().openInputStream(uri));
-            if (CryptoUtil.isPasswordEncrypted(content)) {
-                final String wire = content;
-                promptPassword("Backup password", new PwCallback() {
-                    @Override public void onPassword(String pw) {
-                        try {
-                            String json = CryptoUtil.decryptWithPassword(wire, pw.toCharArray());
-                            mergeImported(json);
-                        } catch (Exception e) {
-                            Toast.makeText(SettingsActivity.this,
-                                "Wrong password or corrupt file.",
-                                Toast.LENGTH_LONG).show();
-                        }
-                    }
-                });
-            } else {
-                mergeImported(content);
-            }
+        final String content;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.IOException("No input stream");
+            content = EntryStore.readAll(in);
         } catch (Exception e) {
-            Toast.makeText(this, "Import failed: " + e.getMessage(),
-                Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.backup_file_unreadable, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (CryptoUtil.isPasswordEncrypted(content)) {
+            promptEncryptedImport(content);
+        } else {
+            mergeImported(content);
         }
     }
 
-    private void mergeImported(String json) throws Exception {
-        List<TotpEntry> incoming = JsonCodec.parse(json);
-        List<TotpEntry> existing = EntryStore.load(this);
-        // Avoid exact duplicates (name+seed)
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (TotpEntry e : existing) seen.add(e.name + "\u0001" + e.seed);
-        int added = 0;
-        for (TotpEntry e : incoming) {
-            String k = e.name + "\u0001" + e.seed;
-            if (!seen.contains(k)) {
-                existing.add(e);
-                seen.add(k);
-                added++;
-            }
+    private void promptEncryptedImport(String wire) {
+        promptPassword(R.string.backup_enter_password, true, pw -> importEncryptedBackup(wire, pw));
+    }
+
+    private int importEncryptedBackup(String wire, char[] password) {
+        final String json;
+        try {
+            json = CryptoUtil.decryptWithPassword(wire, password);
+        } catch (Exception e) {
+            return R.string.backup_unlock_failed;
         }
-        EntryStore.save(this, existing);
-        Toast.makeText(this, "Imported " + added + " new entries.",
-            Toast.LENGTH_SHORT).show();
+        mergeImported(json);
+        return 0;
+    }
+
+    private void mergeImported(String json) {
+        final List<TotpEntry> incoming;
+        try {
+            // Keep compatibility with the existing backup parser and formats.
+            incoming = JsonCodec.parse(json);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_format_unreadable, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (incoming.isEmpty()) {
+            Toast.makeText(this, R.string.backup_no_accounts, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        try {
+            List<TotpEntry> existing = EntryStore.load(this);
+            // Keep the existing duplicate policy.
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (TotpEntry e : existing) seen.add(e.name + "\u0001" + e.seed);
+            int added = 0;
+            for (TotpEntry e : incoming) {
+                if (seen.add(e.name + "\u0001" + e.seed)) {
+                    existing.add(e);
+                    added++;
+                }
+            }
+            if (added == 0) {
+                Toast.makeText(this, R.string.backup_no_new_accounts, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            EntryStore.save(this, existing);
+            Toast.makeText(this, getResources().getQuantityString(R.plurals.backup_imported, added, added),
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_vault_write_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     // ── Password prompt ────────────────────────────────────────────────────
-    private interface PwCallback { void onPassword(String pw); }
+    /** Returns an inline error resource to retry, or zero when the attempt is finished. */
+    private interface PwCallback { int onPassword(char[] pw); }
 
-    private void promptPassword(String title, final PwCallback cb) {
+    private void promptPassword(int title, boolean retryOnError, final PwCallback cb) {
         final EditText e = new EditText(this);
+        e.setHint(R.string.backup_password_hint);
+        e.setImeOptions(EditorInfo.IME_ACTION_DONE);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         int pad = (int)(16 * getResources().getDisplayMetrics().density);
         e.setPadding(pad, pad, pad, pad);
 
-        SoftKeys.wire(new AlertDialog.Builder(this)
+        AlertDialog dialog = SoftKeys.wire(new AlertDialog.Builder(this)
             .setTitle(title)
             .setView(e)
-            .setPositiveButton("OK", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    String s = e.getText().toString();
-                    if (!s.isEmpty()) cb.onPassword(s);
-                }
-            })
+            .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(R.string.btn_cancel, null)
             .show());
+        e.requestFocus();
+        dialog.setOnDismissListener(ignored -> e.getText().clear());
+        View accept = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        accept.setOnClickListener(v -> {
+            if (e.length() == 0) {
+                e.requestFocus();
+                e.setError(getString(R.string.backup_password_required));
+                return;
+            }
+            char[] password = new char[e.length()];
+            e.getText().getChars(0, password.length, password, 0);
+            e.getText().clear();
+            if (!retryOnError) dialog.dismiss();
+            int error;
+            try {
+                error = cb.onPassword(password);
+            } finally {
+                Arrays.fill(password, '\0');
+            }
+            if (retryOnError) {
+                if (error == 0) {
+                    dialog.dismiss();
+                } else if (dialog.isShowing()) {
+                    e.requestFocus();
+                    e.setError(getString(error));
+                }
+            }
+        });
+        e.setOnEditorActionListener((field, action, event) -> {
+            if (event != null || action != EditorInfo.IME_ACTION_DONE) return false;
+            if (dialog.isShowing() && e.hasFocus() && e.hasWindowFocus()) accept.performClick();
+            return true;
+        });
+    }
+
+    private final SoftKeys.BackPress backPress = new SoftKeys.BackPress();
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) backPress.clear();
     }
 
     // Up/Down step the page: next item if it is close, else a fixed scroll.
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (SoftKeys.handle(event, new Runnable() { @Override public void run() { finish(); } }, null)) return true;
+        if (backPress.handle(event, hasWindowFocus() && !isFinishing(), this::finish)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }
