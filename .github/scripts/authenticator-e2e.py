@@ -1,0 +1,91 @@
+"""Verify public demo import and reopening in a disposable Android emulator."""
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PKG = "com.shomer.authenticator"
+ACCOUNT = "ShomerCiExample"
+# RFC 6238 public demo input. Never substitute or log a real account or seed.
+FIXTURE = "otpauth://totp/" + ACCOUNT + "?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+DUMP = "/data/local/tmp/shomer-authenticator-e2e.xml"
+BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
+
+def run(*args, timeout=25):
+    result = subprocess.run(args, text=True, capture_output=True, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(f"adb step failed with status {result.returncode}")
+    return result.stdout
+
+def main():
+    serials = re.findall(r"^(\S+)\s+device\s*$", run("adb", "devices"), re.M)
+    if len(serials) != 1 or not re.fullmatch(r"emulator-\d+", serials[0]):
+        raise RuntimeError("Expected exactly one disposable emulator")
+
+    def adb(*args, timeout=25):
+        return run("adb", "-s", serials[0], *args, timeout=timeout)
+
+    def key(code):
+        adb("shell", "input", "keyevent", str(code))
+
+    def root():
+        adb("shell", "uiautomator", "dump", DUMP, timeout=15)
+        return ET.fromstring(adb("exec-out", "cat", DUMP, timeout=10))
+
+    def wait(desc, predicate):
+        budget = time.monotonic() + 35
+        while time.monotonic() < budget:
+            try:
+                result = predicate(root())
+                if result is not None and result is not False:
+                    return result
+            except (ET.ParseError, subprocess.TimeoutExpired, RuntimeError):
+                pass
+            time.sleep(0.5)
+        # Avoid dumping the screen; the test is deliberately data-minimizing.
+        raise AssertionError("Missing expected state: " + desc)
+
+    def match(root, text=None, resource=None):
+        return next((node for node in root.iter("node")
+                     if (text is None or node.get("text") == text)
+                     and (resource is None or node.get("resource-id", "").endswith(":id/" + resource))), None)
+
+    def tap(node):
+        m = BOUNDS.fullmatch(node.get("bounds", ""))
+        if m is None:
+            raise AssertionError("Expected tappable emulator bounds")
+        l, t, r, b = map(int, m.groups())
+        if l >= r or t >= b:
+            raise AssertionError("Expected visible emulator bounds")
+        adb("shell", "input", "tap", str((l + r) // 2), str((t + b) // 2))
+
+    if adb("shell", "getprop", "ro.build.version.sdk").strip() != "30":
+        raise RuntimeError("Expected Android 11")
+    if "package:" in adb("shell", "pm", "list", "packages", PKG):
+        raise RuntimeError("Use a clean emulator; do not reuse an existing vault")
+    if not Path("TotpApp.apk").is_file():
+        raise RuntimeError("Debug build did not produce TotpApp.apk")
+    adb("install", "TotpApp.apk", timeout=60)
+    key(82)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    wait("empty vault", lambda x: match(x, text="No accounts yet") is not None)
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+        "-d", "'" + FIXTURE + "'", "-n", PKG + "/.MainActivity")
+    def add_button(screen):
+        if match(screen, text="Add authenticator account?") is None or match(screen, text=ACCOUNT) is None:
+            return None
+        return match(screen, text="Add", resource="button1")
+    tap(wait("public-demo account confirmation", add_button))
+    def stored(screen):
+        code = match(screen, resource="code")
+        return match(screen, text=ACCOUNT, resource="name") is not None and code is not None and bool(
+            re.fullmatch(r"[0-9]{3}\s?[0-9]{3}", code.get("text", "")))
+    wait("demo account and six-digit code", stored)
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    wait("same demo account after force-stop and reopen", stored)
+    print("Authenticator E2E: confirmed demo account, rendered code, reopened vault")
+
+if __name__ == "__main__":
+    main()

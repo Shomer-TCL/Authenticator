@@ -24,6 +24,23 @@ Package name: `com.shomer.authenticator`
 
 Min SDK 23, target SDK 35.
 
+
+## ROM requirements
+
+This is a normal app; no privapp XML, platform signing, special app role,
+network time service, or Play services is required. Android's clock must be
+accurate for TOTP. Keep Android Keystore for local vault protection and
+DocumentsUI/compatible document providers for backup import/export and QR
+images. The app lets users enter an account manually if a camera or picker is
+unavailable. Camera use is optional and follows the normal permission flow.
+Do not pregrant it as a privileged permission.
+
+The **Authenticator tests** workflow builds a debug APK with a throwaway key
+and uses only a public demo account on a fresh API 30 emulator. It checks
+import confirmation, code rendering, and returning to the same vault after
+a force-stop. It does not touch real accounts or publish anything. Test
+the camera, document picker, and actual keypad on the target ROM separately.
+
 ## Build
 
 `build.sh` drives the whole build with `aapt2`, `ecj`, `d8`, `apksigner` and
