@@ -29,8 +29,16 @@ def main():
     def key(code):
         adb("shell", "input", "keyevent", str(code))
 
+    last_dump = [""]
     def root():
-        adb("shell", "uiautomator", "dump", DUMP, timeout=15)
+        # Remove the old dump first: when uiautomator cannot get an idle screen it writes
+        # nothing, and reading the previous file would report a screen that is gone.
+        adb("shell", "rm", "-f", DUMP)
+        out = adb("shell", "uiautomator", "dump", DUMP, timeout=15)
+        if "dumped to" not in out:
+            last_dump[0] = re.sub(r"[^\x20-\x7e]", "?", out.strip())[:200]
+            raise RuntimeError("uiautomator dump failed")
+        last_dump[0] = ""
         return ET.fromstring(adb("exec-out", "cat", DUMP, timeout=10))
 
     def wait(desc, predicate):
@@ -51,7 +59,7 @@ def main():
                 print("screen:", node.get("resource-id", "").rsplit("/", 1)[-1],
                       node.get("class", "").rsplit(".", 1)[-1], repr(shape))
         except Exception:
-            print("screen: not readable")
+            print("screen: not readable;", last_dump[0])
         raise AssertionError("Missing expected state: " + desc)
 
     def match(root, text=None, resource=None):
@@ -117,7 +125,7 @@ def main():
             state = screen_state()
         return state
     def focus():
-        lines = adb("shell", "dumpsys", "window", "windows").splitlines()
+        lines = adb("shell", "dumpsys", "window").splitlines()
         return [l.strip()[:120] for l in lines if "mCurrentFocus" in l or "mFocusedApp" in l][:2]
     time.sleep(3)
     state = screen_state()
@@ -129,7 +137,7 @@ def main():
         if state == "import" and rights < 2:
             rights += 1
             state = settle(2, ("import", "unreadable"), 10)  # KEYCODE_SOFT_RIGHT
-            print("right soft key ->", state, focus())
+            print("right soft key ->", state, focus(), last_dump[0])
         elif state == "menu":
             state = settle(1, ("menu", "unreadable"), 6)  # KEYCODE_SOFT_LEFT
             print("left soft key ->", state, focus())
