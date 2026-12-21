@@ -2,12 +2,18 @@ package com.shomer.authenticator;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -185,6 +191,7 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused) clearCopiedCodeIfExpired(this);
         if (!focused) {
             leftPress.clear();
             accountPress.reset();
@@ -321,10 +328,43 @@ public class MainActivity extends Activity {
             Toast.makeText(this, R.string.code_unavailable, Toast.LENGTH_LONG).show();
             return;
         }
-        android.content.ClipboardManager cm =
-            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("totp", c));
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("totp", c));
+        scheduleClipClear(getApplicationContext(), c);
         Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+    }
+
+    // Android 11 never clears the clipboard, so remove a copied code once it is stale.
+    private static final long CLIP_CLEAR_MS = 45_000L;
+    private static final Handler CLIP_HANDLER = new Handler(Looper.getMainLooper());
+    private static String copiedCode;
+    private static long copiedCodeExpiry;
+
+    private static void scheduleClipClear(final Context app, String code) {
+        copiedCode = code;
+        copiedCodeExpiry = SystemClock.uptimeMillis() + CLIP_CLEAR_MS;
+        CLIP_HANDLER.removeCallbacksAndMessages(null);
+        CLIP_HANDLER.postDelayed(() -> clearCopiedCodeIfExpired(app), CLIP_CLEAR_MS);
+    }
+
+    /** Clears the clipboard only if it still holds the code this app copied. */
+    private static void clearCopiedCodeIfExpired(Context ctx) {
+        String code = copiedCode;
+        if (code == null || SystemClock.uptimeMillis() < copiedCodeExpiry) return;
+        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(CLIPBOARD_SERVICE);
+        ClipData clip;
+        try {
+            clip = cm == null ? null : cm.getPrimaryClip();
+        } catch (RuntimeException ignored) {
+            return;
+        }
+        // Android 10+ hides the clipboard from background apps: try again on next focus.
+        if (clip == null) return;
+        copiedCode = null;
+        if (clip.getItemCount() > 0 && TextUtils.equals(code, clip.getItemAt(0).getText())) {
+            if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+            else cm.setPrimaryClip(ClipData.newPlainText("", ""));
+        }
     }
 
     @Override
