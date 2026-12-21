@@ -25,8 +25,8 @@ if [ -f "$VERSION_FILE" ]; then
 else
     VERSION_NAME="1.0.0"
 fi
-# Convert "1.2.3" -> versionCode "10203"
-VERSION_CODE=$(echo "$VERSION_NAME" | awk -F. '{ printf "%d%02d%02d", $1,$2,$3 }')
+# Convert "1.2.3" -> versionCode 10203 ("0.1.0" -> 100, with no leading zeros)
+VERSION_CODE=$(echo "$VERSION_NAME" | awk -F. '{ printf "%d", $1*10000 + $2*100 + $3 }')
 
 # ── Sanity checks ──────────────────────────────────────────────────────────
 fail() { echo "✗ $1"; [ -n "$2" ] && echo "  $2"; exit 1; }
