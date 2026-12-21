@@ -86,20 +86,20 @@ def main():
         return match(screen, text="Add", resource="button1")
     wait("public-demo account confirmation", add_button)
     # The Flip 2 has no touchscreen: confirm with the right soft key, which fires "Add".
-    # The dialog ignores soft keys until its window has focus, so wait for that and
-    # press again if the dialog is still up.
-    def focus():
-        out = adb("shell", "dumpsys", "window", "windows")
-        return " ".join(l.strip() for l in out.splitlines() if "mCurrentFocus" in l)
-    for attempt in range(4):
-        time.sleep(1.5)
-        print("focus before soft key:", re.sub(r"\{\S+ \S+ ", "{", focus())[:160])
-        key(2)  # KEYCODE_SOFT_RIGHT
-        time.sleep(1.5)
+    # The dialog ignores soft keys until its window has focus, so press again only if the
+    # dialog is still up well after a press (a second press on the list opens its menu).
+    def dialog_gone():
         try:
-            if match(root(), text="Add authenticator account?") is None:
-                break
+            return match(root(), text="Add authenticator account?") is None
         except (ET.ParseError, subprocess.TimeoutExpired, RuntimeError):
+            return False
+    for attempt in range(3):
+        time.sleep(1.5)
+        key(2)  # KEYCODE_SOFT_RIGHT
+        budget = time.monotonic() + 8
+        while time.monotonic() < budget and not dialog_gone():
+            time.sleep(0.5)
+        if dialog_gone():
             break
     def stored(screen):
         code = match(screen, resource="code")
