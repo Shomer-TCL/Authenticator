@@ -73,6 +73,8 @@
     <string name="soft_save">Save</string>
     <string name="soft_exit">Exit</string>
     <string name="soft_unlock">Unlock</string>
+    <string name="soft_unlocking">Unlocking…</string>
+    <string name="soft_saving">Saving…</string>
     <string name="soft_set">Set</string>
     <string name="opt_copy_code">Copy code</string>
     <string name="opt_copy_named_code">Copy code for %1$s</string>

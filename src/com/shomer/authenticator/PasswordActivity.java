@@ -1,6 +1,7 @@
 package com.shomer.authenticator;
 
 import android.app.Activity;
+import android.content.Context;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -14,6 +15,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Arrays;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 import com.shomer.authenticator.dpad.SoftKeys;
 
@@ -34,6 +37,10 @@ public class PasswordActivity extends Activity {
     private TextView errView;
     private final SoftKeys.BackPress leftPress = new SoftKeys.BackPress();
     private final AccountPress<View> submitPress = new AccountPress<>();
+
+    /** PBKDF2 takes seconds on the Flip 2, so it runs here, not on the UI thread. Tests may swap it. */
+    static Executor vaultWorker = Executors.newSingleThreadExecutor();
+    private boolean working;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -117,6 +124,7 @@ public class PasswordActivity extends Activity {
     }
 
     private void submit(TextView err) {
+        if (working) return;
         EditText pwField  = findViewById(R.id.edit_password);
         EditText pwField2 = findViewById(R.id.edit_password_confirm);
 
@@ -134,30 +142,44 @@ public class PasswordActivity extends Activity {
                 showErr(err, "Passwords don't match.");
                 return;
             }
-            char[] password = p1.toCharArray();
+        }
+
+        final char[] password = p1.toCharArray();
+        final boolean set = mode == MODE_SET;
+        final Context app = getApplicationContext();
+        working = true;
+        err.setVisibility(View.GONE);
+        ((TextView) findViewById(R.id.soft_center))
+                .setText(set ? R.string.soft_saving : R.string.soft_unlocking);
+        vaultWorker.execute(() -> {
+            boolean ok = false;
             try {
-                EntryStore.enablePassword(this, password);
-                Toast.makeText(this, "Password enabled.", Toast.LENGTH_SHORT).show();
-                setResult(RESULT_OK);
-                finish();
+                if (set) EntryStore.enablePassword(app, password);
+                else EntryStore.unlock(app, password);
+                ok = true;
             } catch (Exception e) {
-                showErr(err, getString(R.string.vault_enable_password_failed));
+                ok = false;
             } finally {
                 Arrays.fill(password, '\0');
             }
+            final boolean success = ok;
+            runOnUiThread(() -> finishSubmit(err, set, success));
+        });
+    }
+
+    private void finishSubmit(TextView err, boolean set, boolean success) {
+        working = false;
+        if (isFinishing() || isDestroyed()) return;
+        ((TextView) findViewById(R.id.soft_center))
+                .setText(set ? R.string.soft_save : R.string.soft_unlock);
+        if (!success) {
+            showErr(err, getString(set ? R.string.vault_enable_password_failed
+                    : R.string.vault_password_or_read_failed));
             return;
         }
-
-        char[] password = p1.toCharArray();
-        try {
-            EntryStore.unlock(this, password);
-            setResult(RESULT_OK);
-            finish();
-        } catch (Exception e) {
-            showErr(err, getString(R.string.vault_password_or_read_failed));
-        } finally {
-            Arrays.fill(password, '\0');
-        }
+        if (set) Toast.makeText(this, "Password enabled.", Toast.LENGTH_SHORT).show();
+        setResult(RESULT_OK);
+        finish();
     }
 
     private void showErr(TextView err, String msg) {

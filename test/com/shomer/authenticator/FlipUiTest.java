@@ -994,7 +994,13 @@ public class FlipUiTest {
 
         VaultSafetyTest.setWindowFocus(decor, true);
         assertTrue(field.requestFocus());
-        field.onEditorAction(EditorInfo.IME_ACTION_DONE);
+        java.util.concurrent.Executor worker = PasswordActivity.vaultWorker;
+        PasswordActivity.vaultWorker = Runnable::run; // run the key derivation inline
+        try {
+            field.onEditorAction(EditorInfo.IME_ACTION_DONE);
+        } finally {
+            PasswordActivity.vaultWorker = worker;
+        }
         assertEquals(Activity.RESULT_OK, Shadows.shadowOf(activity).getResultCode());
         assertTrue(activity.isFinishing());
         assertTrue(EntryStore.hasActivePassword());
