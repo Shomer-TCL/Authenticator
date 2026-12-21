@@ -95,7 +95,7 @@ def main():
     # The dialog ignores soft keys until its window has focus; a press that lands on the
     # account list behind it opens the list's options menu instead. The left soft key
     # cancels that menu, but on the list itself it opens "Add account", so press it only
-    # while the menu is still up, and wait for the menu to go before deciding again.
+    # while the menu is still up. Print which window has focus at each step.
     def screen_state():
         try:
             screen = root()
@@ -116,31 +116,30 @@ def main():
             time.sleep(0.5)
             state = screen_state()
         return state
+    def focus():
+        lines = adb("shell", "dumpsys", "window", "windows").splitlines()
+        return [l.strip()[:120] for l in lines if "mCurrentFocus" in l or "mFocusedApp" in l][:2]
     time.sleep(3)
     state = screen_state()
+    print("before the soft key:", state, focus())
+    rights = 0
     for attempt in range(8):
         if state == "stored":
             break
-        if state == "import":
-            state = settle(2, ("import", "unreadable"), 8)  # KEYCODE_SOFT_RIGHT
-            print("right soft key ->", state)
+        if state == "import" and rights < 2:
+            rights += 1
+            state = settle(2, ("import", "unreadable"), 10)  # KEYCODE_SOFT_RIGHT
+            print("right soft key ->", state, focus())
         elif state == "menu":
             state = settle(1, ("menu", "unreadable"), 6)  # KEYCODE_SOFT_LEFT
-            print("left soft key ->", state)
-        elif state == "other" and attempt < 6:
-            # Neither the dialog nor the account: back to the list and offer the import again.
-            adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-            time.sleep(2)
-            if screen_state() == "stored":
-                state = "stored"
-                break
-            open_fixture()
-            time.sleep(3)
-            state = screen_state()
-            print("reopened import ->", state)
+            print("left soft key ->", state, focus())
         else:
-            time.sleep(1.5)
-            state = screen_state()
+            break
+    if state != "stored":
+        # Whatever is left on top, the vault itself must hold the account after a cold start.
+        print("not shown on the list yet (" + state + "); cold-starting the app to look again")
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
     wait("demo account and six-digit code", stored)
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
