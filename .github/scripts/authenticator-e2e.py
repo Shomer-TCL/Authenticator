@@ -84,7 +84,9 @@ def main():
         if match(screen, text="Add authenticator account?") is None or match(screen, text=ACCOUNT) is None:
             return None
         return match(screen, text="Add", resource="button1")
-    tap(wait("public-demo account confirmation", add_button))
+    wait("public-demo account confirmation", add_button)
+    # The Flip 2 has no touchscreen: confirm with the right soft key, which fires "Add".
+    key(2)  # KEYCODE_SOFT_RIGHT
     def stored(screen):
         code = match(screen, resource="code")
         return match(screen, text=ACCOUNT, resource="name") is not None and code is not None and bool(
