@@ -44,6 +44,14 @@ def main():
                 pass
             time.sleep(0.5)
         # Avoid dumping the screen; the test is deliberately data-minimizing.
+        # Only print the shape of what is shown: ids, classes, digits as 9, letters as a.
+        try:
+            for node in root().iter("node"):
+                shape = re.sub(r"[0-9]", "9", re.sub(r"[^\W\d_]", "a", node.get("text", "")))[:40]
+                print("screen:", node.get("resource-id", "").rsplit("/", 1)[-1],
+                      node.get("class", "").rsplit(".", 1)[-1], repr(shape))
+        except Exception:
+            print("screen: not readable")
         raise AssertionError("Missing expected state: " + desc)
 
     def match(root, text=None, resource=None):
