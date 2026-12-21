@@ -78,17 +78,24 @@ def main():
     key(82)
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
     wait("empty vault", lambda x: match(x, text="No accounts yet") is not None)
-    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
-        "-d", "'" + FIXTURE + "'", "-n", PKG + "/.MainActivity")
+    def open_fixture():
+        adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
+            "-d", "'" + FIXTURE + "'", "-n", PKG + "/.MainActivity")
     def add_button(screen):
         if match(screen, text="Add authenticator account?") is None or match(screen, text=ACCOUNT) is None:
             return None
         return match(screen, text="Add", resource="button1")
+    def stored(screen):
+        code = match(screen, resource="code")
+        return match(screen, text=ACCOUNT, resource="name") is not None and code is not None and bool(
+            re.fullmatch(r"[0-9]{3}\s?[0-9]{3}", code.get("text", "")))
+    open_fixture()
     wait("public-demo account confirmation", add_button)
     # The Flip 2 has no touchscreen: confirm with the right soft key, which fires "Add".
     # The dialog ignores soft keys until its window has focus; a press that lands on the
-    # account list behind it opens the list's options menu instead. Close that menu with
-    # the left soft key (its "Back") and press again only while the import dialog is up.
+    # account list behind it opens the list's options menu instead. The left soft key
+    # cancels that menu, but on the list itself it opens "Add account", so press it only
+    # while the menu is still up, and wait for the menu to go before deciding again.
     def screen_state():
         try:
             screen = root()
@@ -98,30 +105,42 @@ def main():
             return "import"
         if match(screen, resource="select_dialog_listview") is not None:
             return "menu"
+        if stored(screen):
+            return "stored"
         return "other"
-    time.sleep(3)
-    for attempt in range(4):
-        key(2)  # KEYCODE_SOFT_RIGHT
-        budget = time.monotonic() + 8
+    def settle(code, while_in, seconds):
+        key(code)
+        budget = time.monotonic() + seconds
         state = screen_state()
-        while time.monotonic() < budget and state in ("import", "unreadable"):
+        while time.monotonic() < budget and state in while_in:
             time.sleep(0.5)
             state = screen_state()
-        print("soft key", attempt + 1, "->", state)
-        for _ in range(3):
-            if state != "menu":
+        return state
+    time.sleep(3)
+    state = screen_state()
+    for attempt in range(8):
+        if state == "stored":
+            break
+        if state == "import":
+            state = settle(2, ("import", "unreadable"), 8)  # KEYCODE_SOFT_RIGHT
+            print("right soft key ->", state)
+        elif state == "menu":
+            state = settle(1, ("menu", "unreadable"), 6)  # KEYCODE_SOFT_LEFT
+            print("left soft key ->", state)
+        elif state == "other" and attempt < 6:
+            # Neither the dialog nor the account: back to the list and offer the import again.
+            adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+            time.sleep(2)
+            if screen_state() == "stored":
+                state = "stored"
                 break
-            key(1)  # KEYCODE_SOFT_LEFT
+            open_fixture()
+            time.sleep(3)
+            state = screen_state()
+            print("reopened import ->", state)
+        else:
             time.sleep(1.5)
             state = screen_state()
-            print("left soft key ->", state)
-        if state == "other":
-            break
-        time.sleep(1.5)
-    def stored(screen):
-        code = match(screen, resource="code")
-        return match(screen, text=ACCOUNT, resource="name") is not None and code is not None and bool(
-            re.fullmatch(r"[0-9]{3}\s?[0-9]{3}", code.get("text", "")))
     wait("demo account and six-digit code", stored)
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
