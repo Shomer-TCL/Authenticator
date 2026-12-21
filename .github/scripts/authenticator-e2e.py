@@ -87,8 +87,8 @@ def main():
     wait("public-demo account confirmation", add_button)
     # The Flip 2 has no touchscreen: confirm with the right soft key, which fires "Add".
     # The dialog ignores soft keys until its window has focus; a press that lands on the
-    # account list behind it opens the list's options menu instead. Close that with Back
-    # and press again only while the import dialog is still up.
+    # account list behind it opens the list's options menu instead. Close that menu with
+    # the left soft key (its "Back") and press again only while the import dialog is up.
     def screen_state():
         try:
             screen = root()
@@ -99,8 +99,8 @@ def main():
         if match(screen, resource="select_dialog_listview") is not None:
             return "menu"
         return "other"
+    time.sleep(3)
     for attempt in range(4):
-        time.sleep(1.5)
         key(2)  # KEYCODE_SOFT_RIGHT
         budget = time.monotonic() + 8
         state = screen_state()
@@ -108,13 +108,16 @@ def main():
             time.sleep(0.5)
             state = screen_state()
         print("soft key", attempt + 1, "->", state)
-        if state == "menu":
-            key(4)  # KEYCODE_BACK
+        for _ in range(3):
+            if state != "menu":
+                break
+            key(1)  # KEYCODE_SOFT_LEFT
             time.sleep(1.5)
             state = screen_state()
-            print("back ->", state)
+            print("left soft key ->", state)
         if state == "other":
             break
+        time.sleep(1.5)
     def stored(screen):
         code = match(screen, resource="code")
         return match(screen, text=ACCOUNT, resource="name") is not None and code is not None and bool(
