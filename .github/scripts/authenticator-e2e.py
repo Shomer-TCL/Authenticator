@@ -1,4 +1,5 @@
 """Verify public demo import and reopening in a disposable Android emulator."""
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,12 +30,22 @@ def main():
     def key(code):
         adb("shell", "input", "keyevent", str(code))
 
+    adb("push", os.path.join(os.environ["RUNNER_TEMP"], "shomerdump", "shomerdump.jar"),
+        "/data/local/tmp/shomerdump.jar")
+    screen = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]
+
     last_dump = [""]
     def root():
         # Remove the old dump first: when uiautomator cannot get an idle screen it writes
         # nothing, and reading the previous file would report a screen that is gone.
         adb("shell", "rm", "-f", DUMP)
-        out = adb("shell", "uiautomator", "dump", DUMP, timeout=15)
+        # Not "uiautomator dump": it waits for an idle second, and the code list redraws
+        # every second, so it would write nothing (see ShomerDump.java).
+        out = subprocess.run(
+            ("adb", "-s", serials[0], "shell",
+             "CLASSPATH=/data/local/tmp/shomerdump.jar:/system/framework/uiautomator.jar "
+             "app_process /system/bin ShomerDump " + DUMP + " " + " ".join(screen) + " 2>&1"),
+            text=True, capture_output=True, timeout=15).stdout
         if "dumped to" not in out:
             last_dump[0] = re.sub(r"[^\x20-\x7e]", "?", out.strip())[:200]
             raise RuntimeError("uiautomator dump failed")

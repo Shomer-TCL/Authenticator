@@ -76,6 +76,16 @@ jobs:
         # The emulator needs about 7.4 GB for its default data partition; runners now
         # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Build a screen reader that skips uiautomator's idle wait
+        # The code list redraws every second, so "uiautomator dump" never gets the idle
+        # second it waits for and writes nothing; see .github/scripts/ShomerDump.java.
+        run: |
+          out="$RUNNER_TEMP/shomerdump"
+          mkdir -p "$out"
+          javac -source 11 -target 11 -nowarn -cp "$ANDROID_HOME/platforms/android-35/android.jar" \
+            -d "$out" .github/scripts/ShomerDump.java
+          "$ANDROID_HOME/build-tools/35.0.1/d8" --min-api 30 --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
+            --output "$out/shomerdump.jar" "$out/ShomerDump.class"
       - name: Check synthetic import and vault reopening on Android 11
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
