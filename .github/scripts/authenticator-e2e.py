@@ -86,20 +86,34 @@ def main():
         return match(screen, text="Add", resource="button1")
     wait("public-demo account confirmation", add_button)
     # The Flip 2 has no touchscreen: confirm with the right soft key, which fires "Add".
-    # The dialog ignores soft keys until its window has focus, so press again only if the
-    # dialog is still up well after a press (a second press on the list opens its menu).
-    def dialog_gone():
+    # The dialog ignores soft keys until its window has focus; a press that lands on the
+    # account list behind it opens the list's options menu instead. Close that with Back
+    # and press again only while the import dialog is still up.
+    def screen_state():
         try:
-            return match(root(), text="Add authenticator account?") is None
+            screen = root()
         except (ET.ParseError, subprocess.TimeoutExpired, RuntimeError):
-            return False
-    for attempt in range(3):
+            return "unreadable"
+        if match(screen, text="Add authenticator account?") is not None:
+            return "import"
+        if match(screen, resource="select_dialog_listview") is not None:
+            return "menu"
+        return "other"
+    for attempt in range(4):
         time.sleep(1.5)
         key(2)  # KEYCODE_SOFT_RIGHT
         budget = time.monotonic() + 8
-        while time.monotonic() < budget and not dialog_gone():
+        state = screen_state()
+        while time.monotonic() < budget and state in ("import", "unreadable"):
             time.sleep(0.5)
-        if dialog_gone():
+            state = screen_state()
+        print("soft key", attempt + 1, "->", state)
+        if state == "menu":
+            key(4)  # KEYCODE_BACK
+            time.sleep(1.5)
+            state = screen_state()
+            print("back ->", state)
+        if state == "other":
             break
     def stored(screen):
         code = match(screen, resource="code")
