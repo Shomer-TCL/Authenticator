@@ -44,6 +44,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        TclMenuBar.install(this);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityStarted(Activity a) {
                 int prev = sStartedCount;
