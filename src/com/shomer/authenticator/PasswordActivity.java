@@ -67,7 +67,7 @@ public class PasswordActivity extends Activity {
 
         errView = err;
         SoftKeys.label(this, mode == MODE_UNLOCK ? R.string.soft_exit : R.string.soft_back,
-                mode == MODE_SET ? R.string.soft_save : R.string.soft_unlock, 0);
+                0, mode == MODE_SET ? R.string.soft_save : R.string.soft_unlock);
 
         btn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { submit(err); }
@@ -95,7 +95,7 @@ public class PasswordActivity extends Activity {
     }
 
     private void installVisibleSubmit(TextView err) {
-        TextView action = findViewById(R.id.soft_center);
+        TextView action = findViewById(R.id.soft_right);
         ViewGroup.LayoutParams size = action.getLayoutParams();
         size.height = ViewGroup.LayoutParams.MATCH_PARENT;
         action.setLayoutParams(size);
@@ -103,7 +103,7 @@ public class PasswordActivity extends Activity {
         action.setOnClickListener(view -> {
             if (view.isShown() && view.hasWindowFocus() && !isFinishing()) submit(err);
         });
-        action.setFocusable(false); // Touch/accessibility action only; hardware OK owns its gesture.
+        action.setFocusable(false); // Touch/accessibility action only; hardware OK and the right soft key own theirs.
         action.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
@@ -149,7 +149,7 @@ public class PasswordActivity extends Activity {
         final Context app = getApplicationContext();
         working = true;
         err.setVisibility(View.GONE);
-        ((TextView) findViewById(R.id.soft_center))
+        ((TextView) findViewById(R.id.soft_right))
                 .setText(set ? R.string.soft_saving : R.string.soft_unlocking);
         vaultWorker.execute(() -> {
             boolean ok = false;
@@ -170,7 +170,7 @@ public class PasswordActivity extends Activity {
     private void finishSubmit(TextView err, boolean set, boolean success) {
         working = false;
         if (isFinishing() || isDestroyed()) return;
-        ((TextView) findViewById(R.id.soft_center))
+        ((TextView) findViewById(R.id.soft_right))
                 .setText(set ? R.string.soft_save : R.string.soft_unlock);
         if (!success) {
             showErr(err, getString(set ? R.string.vault_enable_password_failed
@@ -191,10 +191,10 @@ public class PasswordActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
         boolean submitKey = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
-                || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+                || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_SOFT_RIGHT;
         if (!submitKey && e.getAction() == KeyEvent.ACTION_DOWN) submitPress.reset();
-        if (leftPress.handle(e, hasWindowFocus() && !isFinishing(), this::onBackPressed)) return true;
         if (submitKey) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) leftPress.clear();
             View target = hasWindowFocus() ? getCurrentFocus() : null;
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                 submitPress.arm(target, k, e.getDeviceId(), e.getScanCode(), e.getSource(),
@@ -206,6 +206,7 @@ public class PasswordActivity extends Activity {
             }
             return true;
         }
+        if (leftPress.handle(e, hasWindowFocus() && !isFinishing(), this::onBackPressed)) return true;
         return super.dispatchKeyEvent(e);
     }
 

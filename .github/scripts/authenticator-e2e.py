@@ -112,8 +112,8 @@ def main():
     wait("public-demo account confirmation", add_button)
     # The Flip 2 has no touchscreen: confirm with the right soft key, which fires "Add".
     # The dialog ignores soft keys until its window has focus; a press that lands on the
-    # account list behind it opens the list's options menu instead. The left soft key
-    # cancels that menu, but on the list itself it opens "Add account", so press it only
+    # account list behind it opens "Add account" instead. The left soft key
+    # cancels that menu, but on the list itself it opens it, so press it only
     # while the menu is still up. Print which window has focus at each step.
     def screen_state():
         try:
@@ -164,6 +164,56 @@ def main():
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
     wait("same demo account after force-stop and reopen", stored)
     print("Authenticator E2E: confirmed demo account, rendered code, reopened vault")
+
+    # Soft keys: Options left (Menu too), Add right; the password screen has Back left, Save / Unlock right.
+    LEFT, RIGHT, MENU, DOWN, OK = 1, 2, 82, 20, 23
+    def bar(left, center, right):
+        def shown(screen):
+            # A blank label may be missing from the dump. (An Element without children is falsy: compare with None.)
+            nodes = [match(screen, resource="soft_" + side) for side in ("left", "center", "right")]
+            return ["" if node is None else node.get("text", "") for node in nodes] == [left, center, right]
+        return shown
+    def menu_open(screen):
+        return match(screen, resource="select_dialog_listview") is not None
+    time.sleep(2)
+    wait("Options / Open / Add on the list", bar("Options", "Open", "Add"))
+    for opener in (LEFT, MENU):
+        key(opener)
+        wait("options menu", menu_open)
+        time.sleep(1)
+        key(LEFT)
+        wait("menu closed by the left soft key", bar("Options", "Open", "Add"))
+        time.sleep(1)
+    key(RIGHT)
+    wait("Add account on the right soft key", lambda x: match(x, resource="card_manual") is not None)
+    time.sleep(1)
+    key(LEFT)
+    wait("back on the list", stored)
+    print("Authenticator E2E: Options on the left soft key and Menu, Add on the right one")
+
+    password = "shomerci2468"  # throwaway value for this emulator only
+    time.sleep(1)
+    key(LEFT)
+    tap(wait("Settings in the menu", lambda x: match(x, text="Settings") if menu_open(x) else None))
+    tap(wait("password switch", lambda x: match(x, resource="row_password")))
+    wait("Back / Save on the password screen", bar("Back", "", "Save"))
+    time.sleep(1)
+    adb("shell", "input", "text", password)
+    key(DOWN)
+    adb("shell", "input", "text", password)
+    key(RIGHT)
+    wait("password saved by the right soft key",
+         lambda x: match(x, resource="row_password") is not None and any(
+             n.get("resource-id", "").endswith(":id/sw_password") and n.get("checked") == "true" for n in x.iter("node")))
+    for submit in (RIGHT, OK):
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+        wait("Exit / Unlock on the lock screen", bar("Exit", "", "Unlock"))
+        time.sleep(1)
+        adb("shell", "input", "text", password)
+        key(submit)
+        wait("unlocked list", stored)
+    print("Authenticator E2E: password saved and unlocked with the right soft key; OK unlocks too")
 
 if __name__ == "__main__":
     main()

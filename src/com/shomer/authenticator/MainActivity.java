@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private final SoftKeys.BackPress leftPress = new SoftKeys.BackPress();
     private final AccountPress<TotpEntry> accountPress = new AccountPress<>();
     private final AccountPress<VaultPresentation.State> optionsPress = new AccountPress<>();
+    private final AccountPress<VaultPresentation.State> addPress = new AccountPress<>();
     private final AccountPress<VaultPresentation.State> recoveryPress = new AccountPress<>();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -84,7 +85,7 @@ public class MainActivity extends Activity {
         recoveryAction = findViewById(R.id.vault_recovery_action);
         recoveryAction.setOnClickListener(v -> recoverVault());
         installSoftAction(R.id.soft_left, this::performLeftAction);
-        installSoftAction(R.id.soft_right, this::showOptions);
+        installSoftAction(R.id.soft_right, this::openAdd);
         if (savedInstanceState != null) {
             unlockPending = savedInstanceState.getBoolean(STATE_UNLOCK_PENDING);
             automaticUnlockOffered = savedInstanceState.getBoolean(STATE_UNLOCK_OFFERED);
@@ -121,27 +122,29 @@ public class MainActivity extends Activity {
             accountPress.reset();
             recoveryPress.reset();
         }
-        if (event.getAction() == KeyEvent.ACTION_DOWN && !SoftKeys.isRight(event.getKeyCode())) {
-            optionsPress.reset();
-        }
+        // Options is on the left soft key and Menu, Add on the right one.
+        boolean optionsKey = SoftKeys.isLeft(event.getKeyCode()) || event.getKeyCode() == KeyEvent.KEYCODE_MENU;
+        boolean addKey = event.getKeyCode() == KeyEvent.KEYCODE_SOFT_RIGHT;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && !optionsKey) optionsPress.reset();
+        if (event.getAction() == KeyEvent.ACTION_DOWN && !addKey) addPress.reset();
         if (event.getAction() == KeyEvent.ACTION_DOWN && !SoftKeys.isLeft(event.getKeyCode())) {
             leftPress.clear();
         }
-        if (SoftKeys.isRight(event.getKeyCode()) && !vaultState.recovery()) {
+        if ((optionsKey || addKey) && !vaultState.recovery()) {
+            AccountPress<VaultPresentation.State> press = optionsKey ? optionsPress : addPress;
             VaultPresentation.State target = hasWindowFocus() && vaultState.readable() ? vaultState : null;
             int key = event.getKeyCode(), device = event.getDeviceId();
             int scan = event.getScanCode(), source = event.getSource();
             long down = event.getDownTime();
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                optionsPress.arm(target, key, device, scan, source, down, event.isCanceled());
+                press.arm(target, key, device, scan, source, down, event.isCanceled());
             } else if (event.getAction() == KeyEvent.ACTION_UP &&
-                    optionsPress.release(target, key, device, scan, source, down, event.isCanceled())) {
-                showOptions();
+                    press.release(target, key, device, scan, source, down, event.isCanceled())) {
+                if (optionsKey) showOptions(); else openAdd();
             }
             return true;
         }
-        if (leftPress.handle(event, hasWindowFocus() && !isFinishing() &&
-                (vaultState.recovery() || vaultState.readable()),
+        if (leftPress.handle(event, hasWindowFocus() && !isFinishing() && vaultState.recovery(),
                 this::performLeftAction)) return true;
         if (vaultState.recovery()) {
             if (Dpad.isOk(event.getKeyCode())) return handleRecoveryKey(event);
@@ -197,6 +200,7 @@ public class MainActivity extends Activity {
             accountPress.reset();
             recoveryPress.reset();
             optionsPress.reset();
+            addPress.reset();
         }
     }
 
@@ -205,7 +209,7 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, AddActivity.class));
     }
 
-    /** Right soft key: everything that used to be an on-screen button. */
+    /** Left soft key (and Menu): everything that used to be an on-screen button. */
     void showOptions() {
         if (!vaultState.readable()) return;
         boolean noSelection = listView.getSelectedItemPosition() == AdapterView.INVALID_POSITION;
@@ -243,7 +247,7 @@ public class MainActivity extends Activity {
 
     private void performLeftAction() {
         if (vaultState.recovery()) finish();
-        else openAdd();
+        else showOptions();
     }
 
     private void installSoftAction(int id, Runnable action) {
@@ -283,7 +287,7 @@ public class MainActivity extends Activity {
             SoftKeys.label(this, R.string.soft_back,
                     vaultState == VaultPresentation.State.LOCKED ? R.string.soft_unlock : R.string.vault_retry, 0);
         } else if (vaultState.readable()) {
-            SoftKeys.label(this, R.string.soft_add, entries.isEmpty() ? 0 : R.string.soft_open, R.string.soft_options);
+            SoftKeys.label(this, R.string.soft_options, entries.isEmpty() ? 0 : R.string.soft_open, R.string.soft_add);
         } else {
             SoftKeys.label(this, 0, 0, 0);
         }
@@ -469,6 +473,7 @@ public class MainActivity extends Activity {
         accountPress.reset();
         recoveryPress.reset();
         optionsPress.reset();
+        addPress.reset();
         if (accountDialog != null) accountDialog.dismiss();
         if (importDialog != null) importDialog.dismiss();
         super.onPause();
@@ -507,6 +512,7 @@ public class MainActivity extends Activity {
         accountPress.reset();
         recoveryPress.reset();
         optionsPress.reset();
+        addPress.reset();
         ui.removeCallbacks(tick);
         VaultPresentation result = VaultPresentation.reopen(() -> EntryStore.openForDisplay(this));
         vaultState = result.state;

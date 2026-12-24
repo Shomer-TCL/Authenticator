@@ -85,24 +85,24 @@ public class FlipUiTest {
 
     @Test public void emptyMainHasSoftBarAndNoTapWording() {
         MainActivity a = start(MainActivity.class);
-        assertEquals("Add", text(a, R.id.soft_left));
+        assertEquals("Options", text(a, R.id.soft_left));
         assertEquals("", text(a, R.id.soft_center));
-        assertEquals("Options", text(a, R.id.soft_right));
+        assertEquals("Add", text(a, R.id.soft_right));
         String sub = a.getString(R.string.empty_sub);
         assertFalse(sub, sub.toLowerCase().contains("tap"));
         View window = a.getWindow().getDecorView();
         VaultSafetyTest.setWindowFocus(window, true);
         long down = android.os.SystemClock.uptimeMillis();
-        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, 0));
         assertNull(Shadows.shadowOf(a).getNextStartedActivity());
-        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT, 0));
         VaultSafetyTest.setWindowFocus(window, false);
         VaultSafetyTest.setWindowFocus(window, true);
-        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, 0));
         assertNull(Shadows.shadowOf(a).getNextStartedActivity());
-        press(window, KeyEvent.KEYCODE_SOFT_LEFT);
+        press(window, KeyEvent.KEYCODE_SOFT_RIGHT);
         Intent next = Shadows.shadowOf(a).getNextStartedActivity();
-        assertNotNull("left soft key opens Add", next);
+        assertNotNull("right soft key opens Add", next);
         assertEquals(AddActivity.class.getName(), next.getComponent().getClassName());
     }
 
@@ -110,8 +110,8 @@ public class FlipUiTest {
         MainActivity activity = start(MainActivity.class);
         View window = activity.getWindow().getDecorView();
         VaultSafetyTest.setWindowFocus(window, true);
-        View add = activity.findViewById(R.id.soft_left);
-        View options = activity.findViewById(R.id.soft_right);
+        View add = activity.findViewById(R.id.soft_right);
+        View options = activity.findViewById(R.id.soft_left);
         assertTrue(add.isClickable());
         assertTrue(options.isClickable());
         assertFalse(add.isFocusable());
@@ -231,7 +231,7 @@ public class FlipUiTest {
         dialog.dismiss();
     }
 
-    @Test public void optionsMenuOnRightSoftKeyClosesOnLeft() throws Exception {
+    @Test public void optionsMenuOpensAndClosesOnLeftSoftKey() throws Exception {
         ScreensShotTest.seed(3);
         MainActivity a = start(MainActivity.class);
         View window = a.getWindow().getDecorView();
@@ -253,9 +253,9 @@ public class FlipUiTest {
         VaultSafetyTest.setWindowFocus(a.getWindow().getDecorView(), true);
         Object prior = ShadowDialog.getLatestDialog();
         long down = android.os.SystemClock.uptimeMillis();
-        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_RIGHT, 0));
-        assertSame("an orphan right release must not open Options", prior, ShadowDialog.getLatestDialog());
-        press(a.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_RIGHT);
+        a.dispatchKeyEvent(new KeyEvent(down, down, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
+        assertSame("an orphan left release must not open Options", prior, ShadowDialog.getLatestDialog());
+        press(a.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_LEFT);
         AlertDialog d = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotNull(d);
         assertTrue(d.isShowing());
@@ -398,7 +398,7 @@ public class FlipUiTest {
         VaultSafetyTest.setWindowFocus(window, true);
         assertEquals(0, accounts.getSelectedItemPosition());
         assertTrue(accounts.getChildAt(0).isShown());
-        press(a.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_RIGHT);
+        press(a.getWindow().getDecorView(), KeyEvent.KEYCODE_SOFT_LEFT);
         AlertDialog options = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotSame(dialog, options);
         assertTrue(options.isShowing());
@@ -847,7 +847,7 @@ public class FlipUiTest {
         i.putExtra(PasswordActivity.EXTRA_MODE, PasswordActivity.MODE_SET);
         PasswordActivity a = Robolectric.buildActivity(PasswordActivity.class, i).setup().get();
         assertEquals("Back", text(a, R.id.soft_left));
-        assertEquals("Save", text(a, R.id.soft_center));
+        assertEquals("Save", text(a, R.id.soft_right));
         layout240(a);
         View decor = a.getWindow().getDecorView();
         View password = a.findViewById(R.id.edit_password);
@@ -889,6 +889,12 @@ public class FlipUiTest {
         assertTrue(decor.dispatchKeyEvent(passwordOk(50, KeyEvent.ACTION_UP)));
         assertFalse(a.isFinishing());
         assertTrue(text(a, R.id.error_text).length() > 0);
+
+        // So does the right soft key, under its label.
+        error.setText("");
+        press(decor, KeyEvent.KEYCODE_SOFT_RIGHT);
+        assertTrue(text(a, R.id.error_text).length() > 0);
+        assertFalse(a.isFinishing());
         long left = android.os.SystemClock.uptimeMillis();
         a.dispatchKeyEvent(new KeyEvent(left, left, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SOFT_LEFT, 0));
         assertFalse(a.isFinishing());
@@ -926,7 +932,7 @@ public class FlipUiTest {
         PasswordActivity activity = start(PasswordActivity.class);
         layout240(activity);
         VaultSafetyTest.setWindowFocus(activity.getWindow().getDecorView(), true);
-        View action = activity.findViewById(R.id.soft_center);
+        View action = activity.findViewById(R.id.soft_right);
         View editor = activity.findViewById(R.id.edit_password);
         View error = activity.findViewById(R.id.error_text);
         android.view.accessibility.AccessibilityNodeInfo info = action.createAccessibilityNodeInfo();
@@ -947,7 +953,7 @@ public class FlipUiTest {
         layout240(activity);
         VaultSafetyTest.setWindowFocus(activity.getWindow().getDecorView(), false);
         View error = activity.findViewById(R.id.error_text);
-        activity.findViewById(R.id.soft_center).performClick();
+        activity.findViewById(R.id.soft_right).performClick();
         assertNotEquals(View.VISIBLE, error.getVisibility());
         assertFalse(activity.isFinishing());
     }
