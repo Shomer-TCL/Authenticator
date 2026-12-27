@@ -35,6 +35,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Restore checksum-pinned public jars
+        id: auth_public_jars
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/auth-public-jars
+          key: auth-public-jars-v1-8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82-97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e
       - name: Build the debug APK with public inputs and a throwaway key
         shell: bash
         run: |
@@ -45,12 +51,18 @@ jobs:
           android="$ANDROID_HOME/platforms/android-35/android.jar"
           ln -s "$android" "$tmp/home/.android/android.jar"
           ln -s "$android" "$tmp/home/.android/framework-res.apk"
-          curl --fail --silent --show-error --location --max-time 45 \
-            https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar \
-            --output libs/zxing-core-3.5.3.jar
-          curl --fail --silent --show-error --location --max-time 45 \
-            https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar \
-            --output "$tmp/ecj.jar"
+          mkdir -p "$RUNNER_TEMP/auth-public-jars"
+          verified_jar() {
+            local sha="$1" url="$2" name="$3" destination="$4"
+            local file="$RUNNER_TEMP/auth-public-jars/$name"
+            if ! printf '%s  %s\n' "$sha" "$file" | sha256sum --check --status; then
+              curl --fail --silent --show-error --location --max-time 45 "$url" --output "$file"
+            fi
+            printf '%s  %s\n' "$sha" "$file" | sha256sum --check --strict
+            cp "$file" "$destination"
+          }
+          verified_jar 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82 https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar zxing-core-3.5.3.jar libs/zxing-core-3.5.3.jar
+          verified_jar 97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar ecj-3.38.0.jar "$tmp/ecj.jar"
           printf '%s  %s\n' \
             8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82 libs/zxing-core-3.5.3.jar \
             97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e "$tmp/ecj.jar" |
@@ -62,6 +74,13 @@ jobs:
             -dname 'CN=Authenticator disposable CI only' -keyalg RSA -keysize 2048 -validity 3
           HOME="$tmp/home" ECJ_JAR="$tmp/ecj.jar" PATH="$tmp/bin:$ANDROID_HOME/build-tools/35.0.1:$PATH" bash ./build.sh
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --min-sdk-version 23 TotpApp.apk
+      - name: Save verified public jars
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.auth_public_jars.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/auth-public-jars
+          key: ${{ steps.auth_public_jars.outputs.cache-primary-key }}
+
       - name: Attach the APK to a draft release
         shell: bash
         env:
