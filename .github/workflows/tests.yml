@@ -20,11 +20,15 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  android:
+  build:
+    name: Build shared Authenticator APK and screen-reader fixture
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
     steps:
       - name: Put Android SDK command-line tools on PATH
         # ubuntu-24.04 runner images no longer put sdkmanager/avdmanager on PATH.
@@ -41,11 +45,21 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Restore checksum-pinned public jars
+        continue-on-error: true
         id: auth_public_jars
         uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/auth-public-jars
           key: auth-public-jars-v1-8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82-97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e
+      - name: Restore pinned Android 35 build tools
+        continue-on-error: true
+        id: sdk_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-35
+            /usr/local/lib/android/sdk/build-tools/35.0.1
+          key: shomer-auth-sdk-v1-${{ runner.os }}-${{ runner.arch }}-platform35-build-tools35.0.1
       - name: Build the debug APK with public inputs and a throwaway key
         shell: bash
         run: |
@@ -80,21 +94,22 @@ jobs:
           HOME="$tmp/home" ECJ_JAR="$tmp/ecj.jar" PATH="$tmp/bin:$ANDROID_HOME/build-tools/35.0.1:$PATH" bash ./build.sh
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --min-sdk-version 23 TotpApp.apk
       - name: Save verified public jars
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.auth_public_jars.outputs.cache-hit != 'true'
+        continue-on-error: true
+        if: github.event_name != 'pull_request' && steps.auth_public_jars.outputs.cache-hit != 'true'
         uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ runner.temp }}/auth-public-jars
           key: ${{ steps.auth_public_jars.outputs.cache-primary-key }}
 
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Free runner disk for the emulator
-        # The emulator needs about 7.4 GB for its default data partition; runners now
-        # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Save pinned Android 35 build tools after successful build
+        if: github.event_name != 'pull_request' && steps.sdk_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-35
+            /usr/local/lib/android/sdk/build-tools/35.0.1
+          key: ${{ steps.sdk_cache.outputs.cache-primary-key }}
       - name: Build a screen reader that skips uiautomator's idle wait
         # The code list redraws every second, so "uiautomator dump" never gets the idle
         # second it waits for and writes nothing; see .github/scripts/ShomerDump.java.
@@ -105,6 +120,79 @@ jobs:
             -d "$out" .github/scripts/ShomerDump.java
           "$ANDROID_HOME/build-tools/35.0.1/d8" --min-api 30 --lib "$ANDROID_HOME/platforms/android-35/android.jar" \
             --output "$out/shomerdump.jar" "$out/ShomerDump.class"
+      - name: Package exact APK and reader fixture, no keys
+        id: package
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/shared-auth-qa"
+          mkdir "$out"
+          cp TotpApp.apk "$out/TotpApp.apk"
+          cp "$RUNNER_TEMP/shomerdump/shomerdump.jar" "$out/shomerdump.jar"
+          printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
+          (cd "$out" && sha256sum TotpApp.apk shomerdump.jar commit.txt > SHA256SUMS)
+          printf 'artifact=auth-ci-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Upload the exact verified disposable APK and reader
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: ${{ runner.temp }}/shared-auth-qa/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  native:
+    name: Android 11 / cohesive vault lifecycle
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Put Android SDK command-line tools on PATH
+        run: |
+          for d in "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator"; do
+            printf '%s\n' "$d" >> "$GITHUB_PATH"
+          done
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Ensure platform tools on fresh native runner
+        run: sdkmanager 'platform-tools'
+      - name: Download exact same-run original APK and fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT" =~ ^auth-ci-${GITHUB_RUN_ID}-[0-9]+$ ]]
+          out="$RUNNER_TEMP/shared-auth-qa"
+          mkdir "$out"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$out"
+          test "$(cat "$out/commit.txt")" = "$GITHUB_SHA"
+          (cd "$out" && sha256sum -c --strict SHA256SUMS)
+          cp "$out/TotpApp.apk" TotpApp.apk
+          mkdir "$RUNNER_TEMP/shomerdump"
+          cp "$out/shomerdump.jar" "$RUNNER_TEMP/shomerdump/shomerdump.jar"
+      - name: Restore Android 11 default system image (no emulator data)
+        continue-on-error: true
+        id: image_cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: shomer-android11-aosp-x86_64-v1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Free runner disk for the emulator
+        # The emulator needs about 7.4 GB for its default data partition; runners now
+        # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
       - name: Check synthetic import and vault reopening on Android 11
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
@@ -113,3 +201,22 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: python3 .github/scripts/authenticator-e2e.py
+      - name: Save Android 11 image after successful native vault checks
+        if: github.event_name != 'pull_request' && steps.image_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: /usr/local/lib/android/sdk/system-images/android-30/default/x86_64
+          key: ${{ steps.image_cache.outputs.cache-primary-key }}
+
+  android:
+    name: android
+    runs-on: ubuntu-24.04
+    needs: [build, native]
+    if: always()
+    steps:
+      - name: Require exact shared build and complete native vault lifecycle
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          NATIVE_RESULT: ${{ needs.native.result }}
+        run: test "$BUILD_RESULT" = success && test "$NATIVE_RESULT" = success
