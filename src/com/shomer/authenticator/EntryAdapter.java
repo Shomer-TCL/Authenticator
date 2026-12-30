@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.TextView;
+import android.widget.ListView;
 
 import com.shomer.authenticator.dpad.RowHighlight;
 
@@ -48,8 +49,27 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         h.name.setText(displayName);
         h.avatar.setText(AccountBadge.firstLetter(displayName, Locale.getDefault()));
 
-        // Format code as "123 456"
-        final long now = displayTimeMillis();
+        refreshCode(h, e, displayTimeMillis());
+        return convertView;
+    }
+
+    /** The timer updates exact currently bound cells in place; it must not
+     * invalidate ListView's native selection/pressed row every second. */
+    void refreshVisible(ListView list, long now) {
+        int first = list.getFirstVisiblePosition();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View row = list.getChildAt(i);
+            Object tag = row == null ? null : row.getTag();
+            int position = first + i;
+            if (!(tag instanceof ViewHolder) || position < 0 || position >= getCount()) continue;
+            ViewHolder h = (ViewHolder) tag;
+            TotpEntry e = getItem(position);
+            if (e != null && h.boundEntry == e) refreshCode(h, e, now);
+        }
+    }
+
+    private void refreshCode(ViewHolder h, TotpEntry e, long now) {
+        // Format code as "123 456".
         String c = TotpGenerator.codeAt(e, now);
         boolean available = TotpGenerator.isGeneratedCode(c);
         if (available) c = TotpGenerator.format(c);
@@ -59,7 +79,7 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
         h.seconds.setVisibility(available && !e.isHotp() ? View.VISIBLE : View.INVISIBLE);
         if (!available || e.isHotp()) {
             h.seconds.setContentDescription(null);
-            return convertView;
+            return;
         }
 
         int rem = TotpGenerator.secondsRemainingAt(e, now);
@@ -72,7 +92,6 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
             h.seconds.setTextColor(getContext().getColorStateList(R.color.row_text));
         }
 
-        return convertView;
     }
 
     long displayTimeMillis() { return System.currentTimeMillis(); }

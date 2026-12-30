@@ -58,7 +58,7 @@ public class MainActivity extends ThemedActivity {
             if (!resumed || vaultState != VaultPresentation.State.ACCOUNTS) return;
             // Keep the scheduling boundary on the same display clock as the open dialog.
             long startedAt = codeDialogTimeMillis();
-            adapter.notifyDataSetChanged();
+            adapter.refreshVisible(listView, startedAt);
             refreshCodeDialog();
             ui.postDelayed(this, DisplayRefreshDelay.afterRender(startedAt, codeDialogTimeMillis()));
         }
@@ -96,12 +96,8 @@ public class MainActivity extends ThemedActivity {
         adapter = new EntryAdapter(this, entries, highlight);
         listView.setAdapter(adapter);
         highlight.attach(listView);
-        // OK opens the code on release; holding OK copies it straight away.
-        listView.setOnKeyListener(new View.OnKeyListener() {
-            @Override public boolean onKey(View v, int keyCode, KeyEvent event) {
-                return handleAccountKey(event);
-            }
-        });
+        // Physical OK is owned by the Activity while the native list has focus.
+        // Do not rely on ListView's own touch-mode/key dispatch to deliver it.
 
         listView.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
             @Override
@@ -152,6 +148,8 @@ public class MainActivity extends ThemedActivity {
             if (Dpad.isOk(event.getKeyCode()) && recoveryAction.hasFocus()) return handleRecoveryKey(event);
             return super.dispatchKeyEvent(event);
         }
+        if (Dpad.isOk(event.getKeyCode()) && listView.hasFocus()
+                && vaultState == VaultPresentation.State.ACCOUNTS) return handleAccountKey(event);
         if (Dpad.stepList(listView, event)) return true;
         return super.dispatchKeyEvent(event);
     }
@@ -174,7 +172,8 @@ public class MainActivity extends ThemedActivity {
 
     private boolean handleAccountKey(KeyEvent event) {
         if (!Dpad.isOk(event.getKeyCode())) return false;
-        TotpEntry target = listView.hasFocus() && hasWindowFocus() ? selectedEntry() : null;
+        TotpEntry target = listView.hasFocus() && hasWindowFocus()
+                ? accountKeyTarget(event) : null;
         int key = event.getKeyCode();
         int device = event.getDeviceId();
         int scan = event.getScanCode();
@@ -193,10 +192,40 @@ public class MainActivity extends ThemedActivity {
         return true;
     }
 
+    private TotpEntry accountKeyTarget(KeyEvent event) {
+        int selected = listView.getSelectedItemPosition();
+        if (selected >= 0) return selectedEntry();
+        // A touch-mode ListView can accept focus before it exposes selection.
+        // Establish a real native selection, not a guessed account index.
+        int first = listView.getFirstVisiblePosition();
+        TotpEntry firstDrawn = visibleEntryAt(listView.getChildAt(0), first);
+        if (firstDrawn == null) return null;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            listView.requestFocusFromTouch();
+            listView.setSelection(first);
+        }
+        // With multiple accounts an unselected list must establish a visible
+        // selection before opening/copying. A sole visible account is
+        // unambiguous, and the exact bound identity is checked again on release.
+        return entries.size() == 1 ? firstDrawn : selectedEntry();
+    }
+
+    private void ensureKeypadSelection() {
+        if (isFinishing() || !hasWindowFocus() || !listView.hasFocus()
+                || vaultState != VaultPresentation.State.ACCOUNTS) return;
+        if (listView.getSelectedItemPosition() < 0) {
+            listView.requestFocusFromTouch();
+            listView.setSelection(Math.max(0, Math.min(listView.getFirstVisiblePosition(), entries.size()-1)));
+        }
+    }
+
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) clearCopiedCodeIfExpired(this);
+        if (focused) {
+            clearCopiedCodeIfExpired(this);
+            if (listView != null) listView.post(this::ensureKeypadSelection);
+        }
         if (!focused) {
             leftPress.clear();
             accountPress.reset();
@@ -565,13 +594,14 @@ public class MainActivity extends ThemedActivity {
         }
         updateSoftBar();
         if (hasAccounts) {
-            if (!listView.hasFocus()) listView.requestFocus();
+            if (!listView.hasFocus() || listView.isInTouchMode()) listView.requestFocusFromTouch();
             int currentPosition = previousPosition < 0 ? -1 : uniqueAccountPosition(entries, previouslyVisible);
             if (currentPosition >= 0 && listView.getSelectedItemPosition() != currentPosition) {
                 listView.setSelection(currentPosition);
             } else if (listView.getSelectedItemPosition() < 0) {
                 listView.setSelection(Math.max(0, Math.min(listView.getFirstVisiblePosition(), entries.size() - 1)));
             }
+            listView.post(this::ensureKeypadSelection);
             if (resumed) ui.post(tick);
         }
     }
