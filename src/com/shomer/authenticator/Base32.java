@@ -39,6 +39,23 @@ public final class Base32 {
         return s;
     }
 
+    static boolean isAccountSecret(String input) {
+        if(input==null||input.length()>4096)return false;
+        String compact=input.replaceAll("[\\s-]","").toUpperCase(Locale.ROOT);
+        if(!compact.matches("[A-Z2-7]+={0,6}"))return false;
+        String bare=symbols(input);int rem=bare.length()%8;
+        if(bare.length()<2||rem==1||rem==3||rem==6)return false;
+        if(compact.length()!=bare.length()&&compact.length()%8!=0)return false;
+        int bits=bare.length()*5%8;
+        return bits==0||(ALPHABET.indexOf(bare.charAt(bare.length()-1))&((1<<bits)-1))==0;
+    }
+    static String normalized(String input){return symbols(input);}
+    static String encode(byte[] bytes){
+        StringBuilder out=new StringBuilder();int b=0,bits=0;
+        for(byte x:bytes){b=(b<<8)|(x&255);bits+=8;while(bits>=5){bits-=5;out.append(ALPHABET.charAt((b>>bits)&31));}}
+        if(bits!=0)out.append(ALPHABET.charAt((b<<(5-bits))&31));return out.toString();
+    }
+
     public static boolean isValid(String input) {
         return hasValidSymbols(input, 1);
     }

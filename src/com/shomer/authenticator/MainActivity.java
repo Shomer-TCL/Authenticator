@@ -218,10 +218,14 @@ public class MainActivity extends Activity {
                 : selectedEntry();
         final List<String> labels = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
-        if (current != null && TotpGenerator.isGeneratedCode(TotpGenerator.code(current.seed))) {
+        if (current != null && TotpGenerator.isGeneratedCode(TotpGenerator.code(current))) {
             labels.add(noSelection ? getString(R.string.opt_copy_named_code, current.name)
                     : getString(R.string.opt_copy_code));
             actions.add(new Runnable() { @Override public void run() { copyCode(current); } });
+        }
+        if(current!=null){
+            labels.add("Edit account");actions.add(()->editAccount(current));
+            if(current.isHotp()){labels.add("Next HOTP code");actions.add(()->advanceHotp(current));}
         }
         if (vaultState.readable() && !entries.isEmpty()) {
             labels.add(getString(R.string.btn_remove));
@@ -245,6 +249,23 @@ public class MainActivity extends Activity {
         trackAccountDialog(d);
     }
 
+    private void editAccount(TotpEntry entry){
+        if(!isCurrentCard(entry))return;
+        AddActivity.editNext(entry);
+        try{startActivity(new Intent(this,AddActivity.class));}
+        catch(RuntimeException bad){AddActivity.clearEdit();}
+    }
+    private void advanceHotp(TotpEntry entry){
+        if(!isCurrentCard(entry)||!entry.isHotp()||entry.counter==Long.MAX_VALUE)return;
+        TotpEntry expected=entry.copy();
+        trackAccountDialog(new AlertDialog.Builder(this).setTitle("Next HOTP code?")
+            .setMessage("Advance this account's counter by one?").setNegativeButton(R.string.btn_cancel,null)
+            .setPositiveButton("Advance",(d,w)->{
+                TotpEntry next=expected.copy();next.counter++;
+                try{if(!EntryStore.replaceIfUnchanged(this,expected,next))Toast.makeText(this,"Account changed. Try again.",Toast.LENGTH_LONG).show();reload();}
+                catch(Exception ex){Toast.makeText(this,R.string.vault_save_failed,Toast.LENGTH_LONG).show();}
+            }).show());
+    }
     private void performLeftAction() {
         if (vaultState.recovery()) finish();
         else showOptions();
@@ -327,7 +348,7 @@ public class MainActivity extends Activity {
 
     private void copyCode(TotpEntry e) {
         if (!isCurrentCard(e)) return;
-        String c = TotpGenerator.code(e.seed);
+        String c = TotpGenerator.code(e);
         if (!TotpGenerator.isGeneratedCode(c)) {
             Toast.makeText(this, R.string.code_unavailable, Toast.LENGTH_LONG).show();
             return;
@@ -380,7 +401,7 @@ public class MainActivity extends Activity {
     private void queueViewIntent(Intent intent) {
         Uri data = intent == null ? null : intent.getData();
         if (data != null && Intent.ACTION_VIEW.equals(intent.getAction())
-                && "otpauth".equalsIgnoreCase(data.getScheme())) {
+                && ("otpauth".equalsIgnoreCase(data.getScheme()) || "otpauth-migration".equalsIgnoreCase(data.getScheme()))) {
             // Don't retain the URI (which contains the seed) in this activity's
             // intent or accidentally reprocess it on recreation.
             intent.setData(null);
@@ -394,6 +415,13 @@ public class MainActivity extends Activity {
 
     private void confirmPendingImport() {
         if (!resumed || isFinishing() || !vaultState.readable() || pendingImport == null || importDialog != null) return;
+        if(pendingImport.toLowerCase(java.util.Locale.ROOT).startsWith("otpauth-migration://")){
+            String link=pendingImport;pendingImport=null;
+            try{importDialog=ImportReview.show(this,GoogleMigration.parse(link),this::reload);
+                if(importDialog!=null)importDialog.setOnDismissListener(d->{importDialog=null;confirmPendingImport();});}
+            catch(Exception bad){Toast.makeText(this,"Invalid transfer link",Toast.LENGTH_LONG).show();}
+            return;
+        }
         final TotpEntry entry = OtpAuthUri.parse(pendingImport);
         pendingImport = null;
         if (entry == null) {
@@ -404,11 +432,8 @@ public class MainActivity extends Activity {
         importDialog = OtpImportDialog.show(this, entry, new Runnable() {
             @Override public void run() {
                 try {
-                    List<TotpEntry> updated = EntryStore.load(MainActivity.this);
-                    updated.add(entry);
-                    EntryStore.save(MainActivity.this, updated);
-                    reload();
-                    Toast.makeText(MainActivity.this, R.string.import_added, Toast.LENGTH_SHORT).show();
+                    int added=EntryStore.appendReviewed(MainActivity.this,java.util.Collections.singletonList(entry));
+                    reload();Toast.makeText(MainActivity.this,added>0?R.string.import_added:R.string.backup_no_new_accounts,Toast.LENGTH_SHORT).show();
                 } catch (Exception e) {
                     Toast.makeText(MainActivity.this, R.string.import_save_failed,
                             Toast.LENGTH_LONG).show();
@@ -497,7 +522,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < accounts.size(); i++) {
             TotpEntry entry = accounts.get(i);
             if (java.util.Objects.equals(entry.name, target.name)
-                    && java.util.Objects.equals(entry.seed, target.seed)) {
+                    && entry.sameAccount(target)) {
                 if (found >= 0) return -1;
                 found = i;
             }
@@ -551,12 +576,12 @@ public class MainActivity extends Activity {
     private void showCodeDialog(final TotpEntry e) {
         if (!isCurrentCard(e)) return;
         long now = codeDialogTimeMillis();
-        String code = TotpGenerator.codeAt(e.seed, now);
+        String code = TotpGenerator.codeAt(e, now);
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
             .setTitle(e.name)
             .setNegativeButton("Close", null);
         if (TotpGenerator.isGeneratedCode(code)) {
-            builder.setMessage(codeDialogMessage(code, now))
+            builder.setMessage(codeDialogMessage(code, now, e))
                 .setPositiveButton("Copy", (dialog, which) -> copyCode(e));
         } else {
             builder.setMessage(R.string.code_unavailable);
@@ -569,9 +594,8 @@ public class MainActivity extends Activity {
         return System.currentTimeMillis();
     }
 
-    private String codeDialogMessage(String code, long now) {
-        return "Code: " + code.substring(0, 3) + " " + code.substring(3)
-                + "\nExpires in: " + TotpGenerator.secondsRemainingAt(now) + "s";
+    private String codeDialogMessage(String code,long now,TotpEntry entry){
+        return "Code: "+TotpGenerator.format(code)+(entry.isHotp()?"\nCounter: "+entry.counter:"\nExpires in: "+TotpGenerator.secondsRemainingAt(entry,now)+"s");
     }
 
     private void refreshCodeDialog() {
@@ -581,16 +605,16 @@ public class MainActivity extends Activity {
             return;
         }
         long now = codeDialogTimeMillis();
-        String code = TotpGenerator.codeAt(codeDialogEntry.seed, now);
+        String code = TotpGenerator.codeAt(codeDialogEntry, now);
         boolean available = TotpGenerator.isGeneratedCode(code);
-        accountDialog.setMessage(available ? codeDialogMessage(code, now) : getString(R.string.code_unavailable));
+        accountDialog.setMessage(available ? codeDialogMessage(code, now, codeDialogEntry) : getString(R.string.code_unavailable));
         accountDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(available);
     }
 
     private void showRemoveDialog() {
         if (!vaultState.readable() || entries.isEmpty()) return;
         final List<TotpEntry> shown = new ArrayList<>(entries.size());
-        for (TotpEntry entry : entries) shown.add(new TotpEntry(entry.name, entry.seed));
+        for (TotpEntry entry : entries) shown.add(entry.copy());
         final String[] names = new String[shown.size()];
         for (int i = 0; i < shown.size(); i++) names[i] = shown.get(i).name;
         final String[] labels = RemoveLabels.disambiguate(names,

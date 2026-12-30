@@ -13,7 +13,7 @@ final class OtpImportDialog {
     static AlertDialog show(Activity activity, TotpEntry entry, final Runnable onConfirm) {
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.import_confirm_title)
-                .setMessage(entry.name)
+                .setMessage(entry.name+"\n"+entry.parameters())
                 .setNegativeButton(R.string.btn_cancel, null)
                 .setPositiveButton(R.string.soft_add, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) { onConfirm.run(); }

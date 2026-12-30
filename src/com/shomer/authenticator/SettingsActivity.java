@@ -191,7 +191,7 @@ public class SettingsActivity extends Activity {
             Toast.makeText(this, "Exported " + entries.size() + " entries.",
                 Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
-            Toast.makeText(this, "Export failed: " + e.getMessage(),
+            Toast.makeText(this, "Export failed.",
                 Toast.LENGTH_LONG).show();
         }
     }
@@ -222,7 +222,7 @@ public class SettingsActivity extends Activity {
             }
             Toast.makeText(this, "Exported (encrypted).", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
-            Toast.makeText(this, "Export failed: " + e.getMessage(),
+            Toast.makeText(this, "Export failed.",
                 Toast.LENGTH_LONG).show();
         }
     }
@@ -263,47 +263,18 @@ public class SettingsActivity extends Activity {
         } catch (Exception e) {
             return R.string.backup_unlock_failed;
         }
-        mergeImported(json);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(()->mergeImported(json));
         return 0;
     }
 
-    private void mergeImported(String json) {
-        final List<TotpEntry> incoming;
-        try {
-            // Keep compatibility with the existing backup parser and formats.
-            incoming = JsonCodec.parse(json);
-        } catch (Exception e) {
-            Toast.makeText(this, R.string.backup_format_unreadable, Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        if (incoming.isEmpty()) {
-            Toast.makeText(this, R.string.backup_no_accounts, Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        try {
-            List<TotpEntry> existing = EntryStore.load(this);
-            // Keep the existing duplicate policy.
-            java.util.Set<String> seen = new java.util.HashSet<>();
-            for (TotpEntry e : existing) seen.add(e.name + "\u0001" + e.seed);
-            int added = 0;
-            for (TotpEntry e : incoming) {
-                if (seen.add(e.name + "\u0001" + e.seed)) {
-                    existing.add(e);
-                    added++;
-                }
-            }
-            if (added == 0) {
-                Toast.makeText(this, R.string.backup_no_new_accounts, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            EntryStore.save(this, existing);
-            Toast.makeText(this, getResources().getQuantityString(R.plurals.backup_imported, added, added),
-                    Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, R.string.backup_vault_write_failed, Toast.LENGTH_LONG).show();
-        }
+    private void mergeImported(String json){
+        try{
+            ImportFormats.Result result=ImportFormats.parse(json);
+            if(result.entries.isEmpty()){Toast.makeText(this,result.skipped>0?R.string.backup_format_unreadable:R.string.backup_no_accounts,Toast.LENGTH_LONG).show();return;}
+            ImportReview.show(this,result,null);
+        }catch(ImportFormats.EncryptedUnsupported unsupported){
+            Toast.makeText(this,"Encrypted third-party backup. Export plaintext in that app first.",Toast.LENGTH_LONG).show();
+        }catch(Exception bad){Toast.makeText(this,R.string.backup_format_unreadable,Toast.LENGTH_LONG).show();}
     }
 
     // ── Password prompt ────────────────────────────────────────────────────

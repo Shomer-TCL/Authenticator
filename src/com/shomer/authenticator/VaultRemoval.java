@@ -15,7 +15,7 @@ final class VaultRemoval {
         for (int i = 0; i < live.size(); i++) {
             TotpEntry expected = shown.get(i);
             TotpEntry actual = live.get(i);
-            if (!Objects.equals(expected.name, actual.name) || !Objects.equals(expected.seed, actual.seed)) {
+            if (!expected.sameAccount(actual)) {
                 return null;
             }
             if (!checked[i]) retained.add(actual);

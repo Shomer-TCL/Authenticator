@@ -50,20 +50,20 @@ public class EntryAdapter extends ArrayAdapter<TotpEntry> {
 
         // Format code as "123 456"
         final long now = displayTimeMillis();
-        String c = TotpGenerator.codeAt(e.seed, now);
+        String c = TotpGenerator.codeAt(e, now);
         boolean available = TotpGenerator.isGeneratedCode(c);
-        if (available) c = c.substring(0, 3) + " " + c.substring(3);
+        if (available) c = TotpGenerator.format(c);
         h.code.setText(c);
         h.code.setContentDescription(available ? null : getContext().getString(R.string.code_unavailable));
 
-        h.seconds.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
-        if (!available) {
+        h.seconds.setVisibility(available && !e.isHotp() ? View.VISIBLE : View.INVISIBLE);
+        if (!available || e.isHotp()) {
             h.seconds.setContentDescription(null);
             return convertView;
         }
 
-        int rem = TotpGenerator.secondsRemainingAt(now);
-        h.seconds.setRemaining(rem, TotpGenerator.period());
+        int rem = TotpGenerator.secondsRemainingAt(e, now);
+        h.seconds.setRemaining(rem, e.period);
         h.seconds.setContentDescription(getContext().getResources()
                 .getQuantityString(R.plurals.code_seconds_remaining, rem, rem));
         if (rem <= 5) {

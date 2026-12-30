@@ -139,6 +139,31 @@ public final class EntryStore {
         return true;
     }
 
+    /** Atomic additions from a reviewed batch; existing HOTP counters are never rewound. */
+    static synchronized List<TotpEntry> newRows(Context c,List<TotpEntry> incoming)throws Exception{
+        java.util.Set<String> seen=new java.util.HashSet<>();
+        for(TotpEntry e:load(c))seen.add(key(e));
+        List<TotpEntry> result=new ArrayList<>();
+        for(TotpEntry e:incoming)if(seen.add(key(e)))result.add(e.copy());
+        return result;
+    }
+    static synchronized int appendReviewed(Context c,List<TotpEntry> incoming)throws Exception{
+        List<TotpEntry> live=load(c),add=newRows(c,incoming);live.addAll(add);
+        if(!add.isEmpty())writeReadableVault(c,live);return add.size();
+    }
+    private static String key(TotpEntry e){
+        String seed=e.seed==null?"":Base32.normalized(e.seed);
+        return e.name.length()+":"+e.name+seed.length()+":"+seed+":"+e.type+":"+e.algorithm+":"+e.digits+":"+(e.isHotp()?0:e.period);
+    }
+    static synchronized boolean replaceIfUnchanged(Context c,TotpEntry expected,TotpEntry replacement)throws Exception{
+        List<TotpEntry> live=load(c);int match=-1;
+        for(int i=0;i<live.size();i++)if(live.get(i).sameAccount(expected)){if(match>=0)return false;match=i;}
+        if(match<0)return false;
+        if(replacement.isHotp()&&expected.isHotp()&&java.util.Objects.equals(expected.seed,replacement.seed)&&replacement.counter<expected.counter)
+            throw new IOException("Counter cannot go backwards");
+        live.set(match,replacement.copy());writeReadableVault(c,live);return true;
+    }
+
     private static void writeReadableVault(Context ctx, List<TotpEntry> entries) throws Exception {
         AtomicFile file = vault(ctx);
         boolean passwordMode = CryptoUtil.MAGIC_PW.equals(readFormat(file));
@@ -202,7 +227,7 @@ public final class EntryStore {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int n;
-        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        while ((n = in.read(buf)) != -1) {if(n==0||out.size()+n>16*1024*1024)throw new IOException("Input too large or stalled");out.write(buf,0,n);}
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 }
