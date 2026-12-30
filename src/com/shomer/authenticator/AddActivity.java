@@ -37,6 +37,7 @@ import com.shomer.authenticator.dpad.SoftKeys;
 public class AddActivity extends ThemedActivity {
 
     private static final int REQ_CAMERA      = 201;
+    private static final int REQ_SCAN=203;
     private static final int REQ_PICK_IMAGE  = 202;
     private static final int REQ_PERM_CAMERA = 301;
 
@@ -99,7 +100,7 @@ public class AddActivity extends ThemedActivity {
         });
 
         findViewById(R.id.card_camera).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { launchCamera(); }
+            @Override public void onClick(View v) { launchScanner(); }
         });
 
         findViewById(R.id.card_picture).setOnClickListener(new View.OnClickListener() {
@@ -140,6 +141,12 @@ public class AddActivity extends ThemedActivity {
         if (pendingPhoto != null) state.putString(STATE_CAMERA_FILE, pendingPhoto.getName());
     }
 
+    private void launchScanner(){
+        if(pendingRequest!=0||qrOwner!=null||reviewDialog!=null)return;
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.CAMERA},REQ_PERM_CAMERA);return;}
+        try{ScanActivity.consume();pendingRequest=REQ_SCAN;startActivityForResult(new Intent(this,ScanActivity.class),REQ_SCAN);}
+        catch(RuntimeException bad){pendingRequest=0;launchCamera();}
+    }
     // ── Camera ────────────────────────────────────────────────────────────
     private void launchCamera() {
         if(pendingRequest!=0||pendingPhoto!=null||qrOwner!=null||reviewDialog!=null)return;
@@ -174,7 +181,7 @@ public class AddActivity extends ThemedActivity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         if (code == REQ_PERM_CAMERA) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
-                launchCamera();
+                launchScanner();
             else
                 Toast.makeText(this, "Camera permission denied", Toast.LENGTH_SHORT).show();
         }
@@ -196,7 +203,12 @@ public class AddActivity extends ThemedActivity {
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
+        super.onActivityResult(req,res,data);
+        if(req==REQ_SCAN&&pendingRequest==req){
+            pendingRequest=0;String value=ScanActivity.consume();
+            if(res==ScanActivity.PHOTO)launchCamera();else if(res==RESULT_OK&&value!=null){Object owner=new Object();qrOwner=owner;finishQrDecode(owner,value,false);}
+            return;
+        }
         if((req!=REQ_CAMERA&&req!=REQ_PICK_IMAGE)||pendingRequest!=req)return;
         pendingRequest=0;App.endSubIntent();
         if(res!=RESULT_OK){if(req==REQ_CAMERA)clearCameraPhoto();showStatus("Canceled. You can try again.");return;}

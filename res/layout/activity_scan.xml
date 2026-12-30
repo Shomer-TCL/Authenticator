@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/bg_page">
+    <TextView android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:paddingStart="9dp"
+        android:text="Scan QR code" android:textSize="15sp" android:textStyle="bold" android:background="@color/bg_header" android:textColor="@color/text_primary"/>
+    <SurfaceView android:id="@+id/camera_preview" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <TextView android:id="@+id/scan_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" android:textSize="13sp"
+        android:textColor="@color/text_primary" android:text="Opening camera…" android:accessibilityLiveRegion="polite"/>
+    <include layout="@layout/softkey_bar"/>
+</LinearLayout>

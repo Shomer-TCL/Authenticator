@@ -53,6 +53,13 @@ public final class QrDecoder {
         }return null;
     }
 
+    static String decodeLuminance(int w,int h,byte[] gray){
+        if(w<1||h<1||(long)w*h>2_000_000L||gray.length!=(long)w*h)return null;
+        Map<DecodeHintType,Object> hints=new EnumMap<>(DecodeHintType.class);hints.put(DecodeHintType.TRY_HARDER,Boolean.TRUE);
+        LuminanceSource base=new com.google.zxing.PlanarYUVLuminanceSource(gray,w,h,0,0,w,h,false);
+        for(LuminanceSource src:new LuminanceSource[]{base,base.invert()}){String decoded=tryDecode(new BinaryBitmap(new HybridBinarizer(src)),hints);if(decoded!=null)return decoded;}return null;
+    }
+
     private static String tryDecode(BinaryBitmap bb, Map<DecodeHintType, Object> hints) {
         try {
             Result r = new QRCodeReader().decode(bb, hints);

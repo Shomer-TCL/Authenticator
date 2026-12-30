@@ -117,4 +117,5 @@
         <item quantity="one">%d second remaining</item>
         <item quantity="other">%d seconds remaining</item>
     </plurals>
+    <string name="scan_photo">Photo</string>
 </resources>
