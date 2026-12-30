@@ -110,6 +110,16 @@ jobs:
             /usr/local/lib/android/sdk/platforms/android-35
             /usr/local/lib/android/sdk/build-tools/35.0.1
           key: ${{ steps.sdk_cache.outputs.cache-primary-key }}
+      - name: Test OTP parameters, import formats and real synthetic QR decode
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/auth-core-check"
+          mkdir -p "$tmp/classes"
+          curl --fail --silent --show-error --location --max-time 45 https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$tmp/json.jar"
+          printf '%s  %s\n' 3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed "$tmp/json.jar" | sha256sum --check --strict
+          cp="$tmp/json.jar:libs/zxing-core-3.5.3.jar:$ANDROID_HOME/platforms/android-35/android.jar"
+          javac -cp "$cp" -d "$tmp/classes" src/com/shomer/authenticator/{Base32,TotpEntry,TotpGenerator,OtpAuthUri,JsonCodec,ImportFormats,GoogleMigration,QrDecoder}.java tools/OtpCoreCheck.java
+          java -cp "$tmp/classes:$cp" com.shomer.authenticator.OtpCoreCheck "$tmp/SyntheticImageAccount.png"
       - name: Build a screen reader that skips uiautomator's idle wait
         # The code list redraws every second, so "uiautomator dump" never gets the idle
         # second it waits for and writes nothing; see .github/scripts/ShomerDump.java.
@@ -127,9 +137,10 @@ jobs:
           out="$RUNNER_TEMP/shared-auth-qa"
           mkdir "$out"
           cp TotpApp.apk "$out/TotpApp.apk"
+          cp "$RUNNER_TEMP/auth-core-check/SyntheticImageAccount.png" "$out/SyntheticImageAccount.png"
           cp "$RUNNER_TEMP/shomerdump/shomerdump.jar" "$out/shomerdump.jar"
           printf '%s\n' "$GITHUB_SHA" > "$out/commit.txt"
-          (cd "$out" && sha256sum TotpApp.apk shomerdump.jar commit.txt > SHA256SUMS)
+          (cd "$out" && sha256sum TotpApp.apk shomerdump.jar commit.txt SyntheticImageAccount.png > SHA256SUMS)
           printf 'artifact=auth-ci-%s-%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Upload the exact verified disposable APK and reader
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -174,6 +185,7 @@ jobs:
           test "$(cat "$out/commit.txt")" = "$GITHUB_SHA"
           (cd "$out" && sha256sum -c --strict SHA256SUMS)
           cp "$out/TotpApp.apk" TotpApp.apk
+          cp "$out/SyntheticImageAccount.png" "$RUNNER_TEMP/SyntheticImageAccount.png"
           mkdir "$RUNNER_TEMP/shomerdump"
           cp "$out/shomerdump.jar" "$RUNNER_TEMP/shomerdump/shomerdump.jar"
       - name: Restore Android 11 default system image (no emulator data)

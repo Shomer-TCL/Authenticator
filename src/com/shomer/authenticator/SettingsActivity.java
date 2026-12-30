@@ -69,6 +69,10 @@ public class SettingsActivity extends ThemedActivity {
         findViewById(R.id.btn_import).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startImport(); }
         });
+        if(getIntent().getBooleanExtra("start_import",false)){
+            getIntent().removeExtra("start_import");
+            findViewById(R.id.btn_import).post(()->{if(!isFinishing())startImport();});
+        }
         findViewById(R.id.btn_about).setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(SettingsActivity.this, InfoActivity.class));

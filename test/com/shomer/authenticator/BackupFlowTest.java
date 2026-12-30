@@ -206,6 +206,9 @@ public class BackupFlowTest {
             assertFalse(prompt.isShowing());
             assertEquals(0, input.length());
             assertEquals(0, activity.attempts);
+            AlertDialog review=(AlertDialog)ShadowDialog.getLatestDialog();
+            assertNotSame(prompt,review);
+            review.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             assertEquals(2, EntryStore.load(activity).size());
         } finally {
             Arrays.fill(fixturePassword, '\0');
@@ -230,7 +233,8 @@ public class BackupFlowTest {
             int noPasswordError = ReflectionHelpers.callInstanceMethod(activity, "importEncryptedBackup",
                     ReflectionHelpers.ClassParameter.from(String.class, wire),
                     ReflectionHelpers.ClassParameter.from(char[].class, password));
-            assertEquals(0, noPasswordError);
+            assertEquals(0,noPasswordError);
+            ShadowLooper.idleMainLooper();
             assertEquals(activity.getString(R.string.backup_vault_write_failed),
                     ShadowToast.getTextOfLatestToast());
             assertArrayEquals(unreadable, Files.readAllBytes(vault.toPath()));
@@ -240,8 +244,11 @@ public class BackupFlowTest {
     }
 
     private static void merge(PickerSettings activity, String json) {
-        ReflectionHelpers.callInstanceMethod(activity, "mergeImported",
-                ReflectionHelpers.ClassParameter.from(String.class, json));
+        Object prior=ShadowDialog.getLatestDialog();
+        ReflectionHelpers.callInstanceMethod(activity,"mergeImported",ReflectionHelpers.ClassParameter.from(String.class,json));
+        Object review=ShadowDialog.getLatestDialog();
+        if(review!=prior && review instanceof AlertDialog && ((AlertDialog)review).isShowing())
+            ((AlertDialog)review).getButton(AlertDialog.BUTTON_POSITIVE).performClick();
     }
 
     private static EditText findInput(View view) {

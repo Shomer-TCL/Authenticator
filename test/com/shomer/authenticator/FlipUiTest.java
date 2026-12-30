@@ -543,7 +543,7 @@ public class FlipUiTest {
         int attempts;
 
         @Override public void startActivityForResult(Intent intent, int requestCode) {
-            assertEquals(Intent.ACTION_GET_CONTENT, intent.getAction());
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.getAction());
             assertEquals("image/*", intent.getType());
             attempts++;
             throw new android.content.ActivityNotFoundException();
@@ -645,7 +645,7 @@ public class FlipUiTest {
         RecordingCameraAdd activity = start(RecordingCameraAdd.class);
         int before = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
         try {
-            assertTrue(activity.findViewById(R.id.card_camera).performClick());
+            ReflectionHelpers.callInstanceMethod(activity,"launchCamera");
             java.io.File file = ReflectionHelpers.getField(activity, "pendingPhoto");
             assertTrue("provider needs an existing output", file.isFile());
             assertEquals(activity.getCacheDir(), file.getParentFile());
@@ -672,7 +672,7 @@ public class FlipUiTest {
         int before = ReflectionHelpers.getStaticField(App.class, "sSubIntents");
         App.beginSubIntent();
         try {
-            assertTrue(activity.findViewById(R.id.card_camera).performClick());
+            ReflectionHelpers.callInstanceMethod(activity,"launchCamera");
             ShadowLooper.idleMainLooper();
             assertEquals(1, activity.attempts);
             assertEquals(before + 1, (int) ReflectionHelpers.getStaticField(App.class, "sSubIntents"));

@@ -188,7 +188,7 @@
                 android:padding="9dp"
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/card_camera"
-                >
+                android:nextFocusDown="@+id/btn_import_file">
 
                 <TextView
                     android:layout_width="28dp"
@@ -230,6 +230,9 @@
                     android:focusable="false" />
             </LinearLayout>
 
+                <Button android:id="@+id/btn_import_file" android:layout_width="match_parent"
+                    android:layout_height="44dp" android:text="Import file / OTP links"
+                    android:nextFocusUp="@+id/card_picture" style="@style/BtnOutline"/>
             </LinearLayout>
             <!-- Manual entry form (shown when card_manual tapped) -->
             <LinearLayout

@@ -70,13 +70,14 @@ public class AddActivity extends ThemedActivity {
         methodPanel=findViewById(R.id.add_methods);parametersLabel=findViewById(R.id.btn_parameters);statusLabel=findViewById(R.id.add_status);
         updateParameters();
         parametersLabel.setOnClickListener(v->showParameters());
+        findViewById(R.id.btn_import_file).setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class).putExtra("start_import",true)));
         if(editPending!=null){editing=editPending;editPending=null;fillReview(editing);}
         if(savedInstanceState!=null&&savedInstanceState.getBoolean("was_editing")&&editing==null){
             Toast.makeText(this,"Reopen account to continue editing.",Toast.LENGTH_LONG).show();finish();return;
         }
         if (savedInstanceState != null) {
             pendingRequest=savedInstanceState.getInt("pending_request");
-            if(savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE))showManualForm();
+            if(savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE)){showManualForm();showStatus("Re-enter the secret and parameters to continue.");}
             String cameraFile = savedInstanceState.getString(STATE_CAMERA_FILE);
             if (cameraFile != null && cameraFile.matches("auth-qr--?[0-9]+\\.jpg")) {
                 File photo = new File(getCacheDir(), cameraFile);
@@ -236,9 +237,11 @@ public class AddActivity extends ThemedActivity {
             Bitmap bitmap = null;
             try {
                 if(imageUri!=null){
-                    bitmap=decodeSubsampled(app,imageUri,1280);
-                    if(bitmap!=null)decoded=QrDecoder.decode(bitmap);
-                    if(decoded==null){if(bitmap!=null)bitmap.recycle();bitmap=decodeSubsampled(app,imageUri,2048);if(bitmap!=null)decoded=QrDecoder.decode(bitmap);}
+                    try{
+                        bitmap=decodeSubsampled(app,imageUri,1280);
+                        if(bitmap!=null)decoded=QrDecoder.decode(bitmap);
+                        if(decoded==null){if(bitmap!=null){bitmap.recycle();bitmap=null;}bitmap=decodeSubsampled(app,imageUri,2048);if(bitmap!=null)decoded=QrDecoder.decode(bitmap);}
+                    }catch(Exception unreadable){if(cameraPreview==null)throw unreadable;}
                 }
                 if(decoded==null&&cameraPreview!=null)decoded=QrDecoder.decode(cameraPreview);
                 readError=bitmap==null&&cameraPreview==null;
@@ -382,7 +385,7 @@ public class AddActivity extends ThemedActivity {
         EditText seed=findViewById(R.id.edit_seed);if(seed!=null)seed.getText().clear();
         // Let an active task close its stream and remove its own cache file.
         qrWorker.shutdown();
-        if (isFinishing()) clearCameraPhoto();
+        if(isFinishing()){if(pendingRequest==REQ_CAMERA||pendingRequest==REQ_PICK_IMAGE)App.endSubIntent();pendingRequest=0;clearCameraPhoto();}
         super.onDestroy();
     }
 

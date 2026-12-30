@@ -1,5 +1,5 @@
 package com.shomer.authenticator;
-import android.util.Base64;import java.net.URI;import java.nio.charset.StandardCharsets;import java.util.Arrays;
+import java.net.URI;import java.nio.charset.StandardCharsets;import java.util.Arrays;
 /** Explicit Google transfer protobuf; never reads other apps' private storage. */
 final class GoogleMigration {
     static ImportFormats.Result parse(String text)throws Exception{
@@ -7,7 +7,7 @@ final class GoogleMigration {
         URI u=new URI(text.trim());
         if(!"otpauth-migration".equalsIgnoreCase(u.getScheme())||!"offline".equalsIgnoreCase(u.getRawAuthority())||u.getRawFragment()!=null||u.getRawQuery()==null)throw new IllegalArgumentException();
         String data=null;for(String p:u.getRawQuery().split("&"))if(p.startsWith("data=")){if(data!=null)throw new IllegalArgumentException();data=OtpAuthUri.decode(p.substring(5));}
-        if(data==null)throw new IllegalArgumentException();Reader r=new Reader(Base64.decode(data,Base64.DEFAULT));
+        if(data==null)throw new IllegalArgumentException();Reader r=new Reader(decode64(data));
         ImportFormats.Result out=new ImportFormats.Result();out.format="Google transfer";long size=1,index=0,version=0;int count=0;
         try{
             while(r.more()){int tag=r.tag();switch(tag){
@@ -16,6 +16,16 @@ final class GoogleMigration {
             if(version<0||version>1||size<1||size>1000||index<0||index>=size||count==0)throw new IllegalArgumentException();
             if(size>1)out.note="Part "+(index+1)+" of "+size+". Import the remaining QR codes separately.";return out;
         }finally{Arrays.fill(r.data,(byte)0);}
+    }
+    private static byte[] decode64(String s){
+        // Standard transfer payload Base64, optionally URL-safe and unpadded.
+        String t=s.replace('-','+').replace('_','/');
+        if(!t.matches("[A-Za-z0-9+/]+={0,2}")||t.length()%4==1)throw new IllegalArgumentException();
+        int end=t.indexOf('=');if(end<0)end=t.length();else if(t.length()%4!=0)throw new IllegalArgumentException();
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();int buffer=0,bits=0;
+        String alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        for(int i=0;i<end;i++){buffer=(buffer<<6)|alphabet.indexOf(t.charAt(i));bits+=6;if(bits>=8){bits-=8;out.write((buffer>>bits)&255);}}
+        if(bits==6||(bits!=0&&(buffer&((1<<bits)-1))!=0))throw new IllegalArgumentException();return out.toByteArray();
     }
     static TotpEntry entry(Reader r){
         byte[] secret=null;String name="",issuer="";long alg=0,digits=0,type=0,counter=0;

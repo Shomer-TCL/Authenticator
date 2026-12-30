@@ -182,10 +182,10 @@ public class VaultSafetyTest {
     @Test public void unsupportedOtpParametersAreRejected() {
         assertNotNull(OtpAuthUri.parse(LINK));
         assertNotNull(OtpAuthUri.parse(LINK + "&algorithm=sha1&digits=6&period=30"));
-        assertNull(OtpAuthUri.parse(LINK.replace("//totp/", "//hotp/") + "&counter=1"));
-        assertNull(OtpAuthUri.parse(LINK + "&algorithm=SHA256"));
-        assertNull(OtpAuthUri.parse(LINK + "&digits=8"));
-        assertNull(OtpAuthUri.parse(LINK + "&period=60"));
+        assertNotNull(OtpAuthUri.parse(LINK.replace("//totp/", "//hotp/") + "&counter=1"));
+        assertNotNull(OtpAuthUri.parse(LINK + "&algorithm=SHA256"));
+        assertNotNull(OtpAuthUri.parse(LINK + "&digits=8"));
+        assertNotNull(OtpAuthUri.parse(LINK + "&period=60"));
         assertNull(OtpAuthUri.parse(LINK + "&digits=6&digits=8"));
         assertNull(OtpAuthUri.parse(LINK + "&Period=60"));
     }
@@ -241,7 +241,7 @@ public class VaultSafetyTest {
         ShadowLooper.idleMainLooper();
         AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
         assertTrue(prompt.isShowing());
-        assertEquals(OtpAuthUri.parse(LINK).name,
+        assertEquals(OtpAuthUri.parse(LINK).name+"\n"+OtpAuthUri.parse(LINK).parameters(),
                 ((TextView) prompt.findViewById(android.R.id.message)).getText().toString());
         assertTrue(EntryStore.load(context).isEmpty());
         prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
@@ -268,7 +268,7 @@ public class VaultSafetyTest {
         AlertDialog prompt = (AlertDialog) ShadowDialog.getLatestDialog();
         assertNotSame(original, prompt);
         assertTrue(prompt.isShowing());
-        assertEquals(OtpAuthUri.parse(next).name,
+        assertEquals(OtpAuthUri.parse(next).name+"\n"+OtpAuthUri.parse(next).parameters(),
                 ((TextView) prompt.findViewById(android.R.id.message)).getText().toString());
         assertTrue(EntryStore.load(context).isEmpty());
         prompt.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();

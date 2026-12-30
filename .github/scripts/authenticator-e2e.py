@@ -101,7 +101,7 @@ def main():
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW",
             "-d", "'" + FIXTURE + "'", "-n", PKG + "/.MainActivity")
     def add_button(screen):
-        if match(screen, text="Add authenticator account?") is None or match(screen, text=ACCOUNT) is None:
+        if match(screen, text="Add authenticator account?") is None or not any(n.get("text","").startswith(ACCOUNT+"\n") for n in screen.iter("node")):
             return None
         return match(screen, text="Add", resource="button1")
     def stored(screen):
@@ -190,6 +190,71 @@ def main():
     key(LEFT)
     wait("back on the list", stored)
     print("Authenticator E2E: Options on the left soft key and Menu, Add on the right one")
+
+    # Exercise built-in scanner activity and return using physical softkey.
+    # Real optical scan/handset camera quality is not implied by this lifecycle test.
+    adb("shell", "pm", "grant", PKG, "android.permission.CAMERA")
+    key(RIGHT)
+    tap(wait("scan camera method",lambda x:match(x,resource="card_camera")))
+    wait("built-in scanner",lambda x:match(x,resource="scan_status") is not None)
+    key(LEFT)
+    wait("scanner returned to Add",lambda x:match(x,resource="card_manual") is not None)
+    key(LEFT)
+    wait("scanner returned to accounts",stored)
+    # Decode an actual generated PNG using the system document picker and review/save with
+    # the physical keypad. Only public RFC fixture input is in this file.
+    fixture_path = os.path.join(os.environ["RUNNER_TEMP"], "SyntheticImageAccount.png")
+    adb("shell", "mkdir", "-p", "/sdcard/Download")
+    adb("push", fixture_path, "/sdcard/Download/SyntheticImageAccount.png")
+    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+        "-d", "file:///sdcard/Download/SyntheticImageAccount.png")
+    key(RIGHT)
+    wait("add methods", lambda x: match(x, resource="card_manual") is not None)
+    tap(wait("use image", lambda x: match(x, resource="card_picture")))
+    # DocumentsUI is an external ROM component; navigate its own drawer if Recents
+    # does not show the synthetic file. The app itself uses physical Save below.
+    def qr_file(screen):
+        return next((n for n in screen.iter("node") if "SyntheticImageAccount" in n.get("text","")), None)
+    deadline = time.monotonic()+20
+    image_node = None
+    while time.monotonic()<deadline:
+        try:
+            screen=root(); image_node=qr_file(screen)
+            if image_node is not None: break
+            download=match(screen,text="Downloads")
+            if download is not None: tap(download)
+            else:
+                drawer=next((n for n in screen.iter("node") if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
+                if drawer is not None:tap(drawer)
+        except (ET.ParseError,RuntimeError,subprocess.TimeoutExpired):pass
+        time.sleep(0.7)
+    if image_node is None:
+        image_node=wait("synthetic QR in document picker",qr_file)
+    tap(image_node)
+    wait("reviewed QR parameters",lambda x:match(x,resource="btn_parameters") is not None and
+         "SHA256" in match(x,resource="btn_parameters").get("text","") and "45s" in match(x,resource="btn_parameters").get("text",""))
+    key(RIGHT)
+    def image_account(x):
+        names=list(x.iter("node"))
+        return any(n.get("text")=="SyntheticImageAccount" and n.get("resource-id","").endswith(":id/name") for n in names) and any(
+            n.get("resource-id","").endswith(":id/code") and re.fullmatch(r"[0-9]{4} [0-9]{4}",n.get("text","")) for n in names)
+    wait("actual QR imported with eight digits",image_account)
+    print("Authenticator E2E: picked real QR image, reviewed SHA-256/8/45, saved with softkey")
+    # Test explicit dark/light/system choices on the real settings screen.
+    key(LEFT)
+    tap(wait("Settings",lambda x:match(x,text="Settings") if menu_open(x) else None))
+    tap(wait("theme setting",lambda x:match(x,resource="btn_theme")))
+    tap(wait("dark choice",lambda x:match(x,text="Shomer Dark")))
+    wait("dark selection",lambda x:match(x,text="Theme: Shomer Dark") is not None)
+    tap(wait("theme setting",lambda x:match(x,resource="btn_theme")))
+    tap(wait("light choice",lambda x:match(x,text="Shomer Light")))
+    wait("light selection",lambda x:match(x,text="Theme: Shomer Light") is not None)
+    tap(wait("theme setting",lambda x:match(x,resource="btn_theme")))
+    tap(wait("system choice",lambda x:match(x,text="Follow system")))
+    wait("system selection",lambda x:match(x,text="Theme: Follow system") is not None)
+    key(LEFT)
+    wait("back from settings",stored)
+    print("Authenticator E2E: explicit Shomer dark/light and follow system")
 
     password = "shomerci2468"  # throwaway value for this emulator only
     time.sleep(1)
