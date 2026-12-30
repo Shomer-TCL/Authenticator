@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       retained_qr_lifecycle:
-        description: "Re-test exact run 52657022666 APK/fixture after picker-only QA change"
+        description: "Re-test exact run 52662466797 APK/fixture after compact focus QA-only change"
         type: boolean
         default: false
   push:
@@ -197,17 +197,17 @@ jobs:
           cp "$out/SyntheticImageAccount.png" "$RUNNER_TEMP/SyntheticImageAccount.png"
           mkdir "$RUNNER_TEMP/shomerdump"
           cp "$out/shomerdump.jar" "$RUNNER_TEMP/shomerdump/shomerdump.jar"
-      - name: Reuse immutable verified 52657022666 Authenticator artifact (QA-only change)
+      - name: Reuse immutable verified 52662466797 Authenticator artifact (QA-only change)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.retained_qr_lifecycle }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = Shomer-TCL/Authenticator
-          pinned=89d5ea66ba02d2fbb10eed466660c00c9e12cbba
-          run=52657022666
-          artifact=18201282581
-          digest=127da7ebc31f6b0d9671a15ac177bbba6ce6e08271a4ca5a0ad131b6a44ad856
+          pinned=d8714429fae2aa075c778e5fc628e4a6abd749cb
+          run=52662466797
+          artifact=18204845281
+          digest=8ed51d40c0c31799c09164cb4cb6ea9fd7a6e73d1721bf08e56661f184593f1b
           git merge-base --is-ancestor "$pinned" "$GITHUB_SHA"
           # Fail closed if any APK, tool, or fixture-generator source differs.
           # Only the native Python automation, isolated picker helper, and workflow may change.
@@ -217,7 +217,7 @@ jobs:
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" | jq -e '
-            [.jobs[] | select(.id == 162955842752 and .name == "Build shared Authenticator APK and screen-reader fixture" and .conclusion == "success")] | length == 1
+            [.jobs[] | select(.id == 162973940679 and .name == "Build shared Authenticator APK and screen-reader fixture" and .conclusion == "success")] | length == 1
           '
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$RUNNER_TEMP/auth-artifact-metadata.json"
           jq -e --arg sha "$pinned" --arg digest "sha256:$digest" --argjson run "$run" --argjson artifact "$artifact" '

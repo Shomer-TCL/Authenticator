@@ -68,7 +68,11 @@ def main():
             for node in root().iter("node"):
                 shape = re.sub(r"[0-9]", "9", re.sub(r"[^\W\d_]", "a", node.get("text", "")))[:40]
                 print("screen:", node.get("resource-id", "").rsplit("/", 1)[-1],
-                      node.get("class", "").rsplit(".", 1)[-1], repr(shape))
+                      node.get("class", "").rsplit(".", 1)[-1], repr(shape),
+                      "bounds=" + node.get("bounds",""),
+                      "focusable=" + node.get("focusable",""),
+                      "focused=" + node.get("focused",""),
+                      "selected=" + node.get("selected",""))
         except Exception:
             print("screen: not readable;", last_dump[0])
         raise AssertionError("Missing expected state: " + desc)
@@ -183,6 +187,11 @@ def main():
     adb("shell", "wm", "size", "240x320")
     adb("shell", "wm", "density", "160")
     screen_size = ("240", "320")
+    # Configuration changes recreate the activity. Ensure no input is sent
+    # to an old window during size/density transition: launch a fresh app at
+    # the exact new geometry and await the actual native list focus.
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
     def detail_footer(tree):
         footer = match(tree, resource="dialog_softkey_bar")
         close = match(tree, text="Close", resource="button2")
@@ -202,10 +211,21 @@ def main():
     def focus_button(tree, resource):
         n = match(tree, resource=resource)
         return n is not None and n.get("focused") == "true"
+    def focused_list(tree):
+        return (stored(tree) and focus_button(tree,"totp_list")
+                and bar("Options","Open","Add")(tree)
+                and match(tree,resource="dialog_softkey_bar") is None)
     try:
-        wait("account after compact configuration", stored)
+        if re.findall(r"(\d+)x(\d+)",adb("shell","wm","size"))[-1] != screen_size:
+            raise AssertionError("Compact emulator resolution was not applied")
+        wait("real compact account list with native D-pad focus after cold entry", focused_list)
+        time.sleep(2)
         for action in ("OK copy", "left close", "right copy"):
+            wait("actual account-list focus before physical OK", focused_list)
+            time.sleep(.75)
             key(OK)
+            wait("actual account detail modal opened by physical OK",
+                 lambda x: match(x,text="Close",resource="button2") is not None)
             wait("240x320 detail footer geometry and focusable native Close/Copy", detail_footer)
             wait("safe initial Close focus", lambda x: focus_button(x, "button2"))
             if action == "OK copy":
@@ -220,8 +240,7 @@ def main():
                 key(LEFT)
             else:
                 key(RIGHT)
-            wait("modal action returned to actual account list",
-                 lambda x: stored(x) and match(x,resource="dialog_softkey_bar") is None)
+            wait("modal action returned to actual focused account list", focused_list)
         print("Authenticator E2E: 240x320 full-width 32dp detail action strip, both directions, OK and physical softkeys")
         def edit_footer(tree):
             footer = match(tree,resource="softkey_bar")
@@ -259,7 +278,9 @@ def main():
         adb("shell", "wm", "size", "reset")
         adb("shell", "wm", "density", "reset")
         screen_size = default_size
-    wait("account list at original geometry", stored)
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    wait("account list at original geometry and focus", focused_list)
     for opener in (LEFT, MENU):
         key(opener)
         wait("options menu", menu_open)
