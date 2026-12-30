@@ -32,7 +32,7 @@ def main():
 
     adb("push", os.path.join(os.environ["RUNNER_TEMP"], "shomerdump", "shomerdump.jar"),
         "/data/local/tmp/shomerdump.jar")
-    screen = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]
+    screen_size = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]
 
     last_dump = [""]
     def root():
@@ -44,7 +44,7 @@ def main():
         out = subprocess.run(
             ("adb", "-s", serials[0], "shell",
              "CLASSPATH=/data/local/tmp/shomerdump.jar:/system/framework/uiautomator.jar "
-             "app_process /system/bin ShomerDump " + DUMP + " " + " ".join(screen) + " 2>&1"),
+             "app_process /system/bin ShomerDump " + DUMP + " " + " ".join(screen_size) + " 2>&1"),
             text=True, capture_output=True, timeout=15).stdout
         if "dumped to" not in out:
             last_dump[0] = re.sub(r"[^\x20-\x7e]", "?", out.strip())[:200]
@@ -219,12 +219,12 @@ def main():
     image_node = None
     while time.monotonic()<deadline:
         try:
-            screen=root(); image_node=qr_file(screen)
+            picker_tree=root(); image_node=qr_file(picker_tree)
             if image_node is not None: break
-            download=match(screen,text="Downloads")
+            download=match(picker_tree,text="Downloads")
             if download is not None: tap(download)
             else:
-                drawer=next((n for n in screen.iter("node") if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
+                drawer=next((n for n in picker_tree.iter("node") if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
                 if drawer is not None:tap(drawer)
         except (ET.ParseError,RuntimeError,subprocess.TimeoutExpired):pass
         time.sleep(0.7)
