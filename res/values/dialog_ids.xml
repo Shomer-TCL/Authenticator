@@ -1,0 +1,7 @@
+<resources>
+    <item type="id" name="dialog_softkey_bar"/>
+    <item type="id" name="soft_action_registered"/>
+    <item type="id" name="dialog_soft_center"/>
+    <string name="dialog_ok_hint">OK</string>
+    <string name="edit_account_title">Edit account</string>
+</resources>

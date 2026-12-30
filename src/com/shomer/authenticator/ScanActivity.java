@@ -17,8 +17,9 @@ public final class ScanActivity extends ThemedActivity implements SurfaceHolder.
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);pending=null;setContentView(R.layout.activity_scan);
         status=findViewById(R.id.scan_status);preview=findViewById(R.id.camera_preview);
-        SoftKeys.label(this,R.string.soft_back,0,R.string.scan_photo);preview.getHolder().addCallback(this);
-        findViewById(R.id.soft_left).setOnClickListener(v->finish());findViewById(R.id.soft_right).setOnClickListener(v->fallback());
+        SoftKeys.label(this,R.string.soft_back,R.string.dialog_ok_hint,R.string.scan_photo);preview.getHolder().addCallback(this);
+        SoftKeys.exposeAction(this,R.id.soft_left,this::finish);SoftKeys.exposeAction(this,R.id.soft_right,this::fallback);
+        findViewById(R.id.soft_left).requestFocus();
     }
     private void fallback(){setResult(PHOTO);finish();}
     @Override protected void onResume(){super.onResume();resumed=true;if(surfaceReady)startCamera();}

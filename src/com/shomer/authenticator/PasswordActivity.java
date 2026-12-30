@@ -1,13 +1,9 @@
 package com.shomer.authenticator;
 
-import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -67,12 +63,18 @@ public class PasswordActivity extends ThemedActivity {
 
         errView = err;
         SoftKeys.label(this, mode == MODE_UNLOCK ? R.string.soft_exit : R.string.soft_back,
-                0, mode == MODE_SET ? R.string.soft_save : R.string.soft_unlock);
+                R.string.dialog_ok_hint, mode == MODE_SET ? R.string.soft_save : R.string.soft_unlock);
 
         btn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { submit(err); }
         });
-        installVisibleSubmit(err);
+        SoftKeys.exposeAction(this, R.id.soft_left, this::onBackPressed);
+        SoftKeys.exposeAction(this, R.id.soft_right, () -> submit(err));
+        int lastField = mode == MODE_SET ? R.id.edit_password_confirm : R.id.edit_password;
+        findViewById(R.id.soft_left).setNextFocusUpId(lastField);
+        findViewById(R.id.soft_right).setNextFocusUpId(lastField);
+        pw2.setNextFocusDownId(R.id.soft_right);
+        if (mode != MODE_SET) pw.setNextFocusDownId(R.id.soft_right);
 
 
         // Touch keyboards send a named action without a hardware KeyEvent.
@@ -92,25 +94,6 @@ public class PasswordActivity extends ThemedActivity {
         }
 
         pw.requestFocus();
-    }
-
-    private void installVisibleSubmit(TextView err) {
-        TextView action = findViewById(R.id.soft_right);
-        ViewGroup.LayoutParams size = action.getLayoutParams();
-        size.height = ViewGroup.LayoutParams.MATCH_PARENT;
-        action.setLayoutParams(size);
-        action.setGravity((action.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
-        action.setOnClickListener(view -> {
-            if (view.isShown() && view.hasWindowFocus() && !isFinishing()) submit(err);
-        });
-        action.setFocusable(false); // Touch/accessibility action only; hardware OK and the right soft key own theirs.
-        action.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        action.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName(Button.class.getName());
-            }
-        });
     }
 
     private boolean handleEditorSubmit(TextView field, int action, KeyEvent event) {
@@ -151,6 +134,7 @@ public class PasswordActivity extends ThemedActivity {
         err.setVisibility(View.GONE);
         ((TextView) findViewById(R.id.soft_right))
                 .setText(set ? R.string.soft_saving : R.string.soft_unlocking);
+        findViewById(R.id.soft_right).setEnabled(false);
         vaultWorker.execute(() -> {
             boolean ok = false;
             try {
@@ -172,6 +156,7 @@ public class PasswordActivity extends ThemedActivity {
         if (isFinishing() || isDestroyed()) return;
         ((TextView) findViewById(R.id.soft_right))
                 .setText(set ? R.string.soft_save : R.string.soft_unlock);
+        findViewById(R.id.soft_right).setEnabled(true);
         if (!success) {
             showErr(err, getString(set ? R.string.vault_enable_password_failed
                     : R.string.vault_password_or_read_failed));
@@ -202,7 +187,9 @@ public class PasswordActivity extends ThemedActivity {
             } else if (e.getAction() == KeyEvent.ACTION_UP &&
                     submitPress.release(target, k, e.getDeviceId(), e.getScanCode(), e.getSource(),
                             e.getDownTime(), e.isCanceled())) {
-                submit(errView);
+                if (k != KeyEvent.KEYCODE_SOFT_RIGHT && target != null
+                        && target.getId() == R.id.soft_left) onBackPressed();
+                else submit(errView);
             }
             return true;
         }

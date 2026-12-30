@@ -116,7 +116,7 @@
                 android:layout_height="44dp"
                 android:text="@string/info_upstream_repo_label"
                 style="@style/BtnOutline"
-                android:nextFocusUp="@+id/btn_github" />
+                android:nextFocusUp="@+id/btn_github" android:nextFocusDown="@id/soft_left" />
 
         </LinearLayout>
     </ScrollView>

@@ -115,6 +115,14 @@ public final class TclMenuBar {
         }
     }
 
+    /** A dialog has its own DecorView and must not inherit an overlaid TCL strip. */
+    public static void guardDialog(android.view.Window window) {
+        if (window == null || window.peekDecorView() == null) return;
+        final View decor = window.getDecorView();
+        hideIn(decor);
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> hideIn(decor));
+    }
+
     /** Hides every TCL MenuBar in the window. Returns how many were visible. */
     public static int hide(Activity a) {
         if (a.getWindow() == null) return 0;

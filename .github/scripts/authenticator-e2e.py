@@ -177,6 +177,89 @@ def main():
         return match(screen, resource="select_dialog_listview") is not None
     time.sleep(2)
     wait("Options / Open / Add on the list", bar("Options", "Open", "Add"))
+    # Verify the owner's exact 240x320 complaint against the real detail modal.
+    # Keep the original lifecycle tests at their prior emulator geometry afterward.
+    default_size = screen_size
+    adb("shell", "wm", "size", "240x320")
+    adb("shell", "wm", "density", "160")
+    screen_size = ("240", "320")
+    def detail_footer(tree):
+        footer = match(tree, resource="dialog_softkey_bar")
+        close = match(tree, text="Close", resource="button2")
+        copy = match(tree, text="Copy", resource="button1")
+        center = match(tree, text="OK", resource="dialog_soft_center")
+        if footer is None or close is None or copy is None or center is None:
+            return False
+        coords = [BOUNDS.fullmatch(n.get("bounds", "")) for n in (footer, close, copy)]
+        if not all(coords):
+            return False
+        (fl,ft,fr,fb),(cl,ct,cr,cb),(rl,rt,rr,rb) = [tuple(map(int, c.groups())) for c in coords]
+        # 32dp at density 160, full available width, pinned above Android nav/status insets.
+        return (fr-fl >= 230 and 30 <= fb-ft <= 34 and fb >= 264
+                and fl <= cl < cr <= rl < rr <= fr
+                and ct == rt == ft and cb == rb == fb
+                and close.get("focusable") == "true" and copy.get("focusable") == "true")
+    def focus_button(tree, resource):
+        n = match(tree, resource=resource)
+        return n is not None and n.get("focused") == "true"
+    try:
+        wait("account after compact configuration", stored)
+        for action in ("OK copy", "left close", "right copy"):
+            key(OK)
+            wait("240x320 detail footer geometry and focusable native Close/Copy", detail_footer)
+            wait("safe initial Close focus", lambda x: focus_button(x, "button2"))
+            if action == "OK copy":
+                key(22)  # physical D-pad right, not right softkey
+                wait("Copy reachable by D-pad", lambda x: focus_button(x, "button1"))
+                key(21)
+                wait("Close reachable by D-pad", lambda x: focus_button(x, "button2"))
+                key(22)
+                wait("Copy focused again", lambda x: focus_button(x, "button1"))
+                key(OK)
+            elif action == "left close":
+                key(LEFT)
+            else:
+                key(RIGHT)
+            wait("modal action returned to actual account list",
+                 lambda x: stored(x) and match(x,resource="dialog_softkey_bar") is None)
+        print("Authenticator E2E: 240x320 full-width 32dp detail action strip, both directions, OK and physical softkeys")
+        def edit_footer(tree):
+            footer = match(tree,resource="softkey_bar")
+            cancel = match(tree,text="Cancel",resource="soft_left")
+            save = match(tree,text="Save",resource="soft_right")
+            if footer is None or cancel is None or save is None or match(tree,text="Edit account",resource="add_header_title") is None:
+                return False
+            bounds = BOUNDS.fullmatch(footer.get("bounds",""))
+            if bounds is None:
+                return False
+            l,t,r,b = map(int,bounds.groups())
+            return (r-l >= 230 and 30 <= b-t <= 34 and b >= 264
+                    and cancel.get("focusable") == "true" and save.get("focusable") == "true")
+        for action in ("save", "cancel"):
+            key(LEFT)
+            tap(wait("edit account option",lambda x: match(x,text="Edit account")))
+            wait("240x320 edit footer and actual edit form",edit_footer)
+            # Navigate from the editor by physical Down, not a hidden mid-form Save.
+            for attempt in range(8):
+                if focus_button(root(),"soft_right"):
+                    break
+                key(DOWN)
+                time.sleep(.3)
+            wait("edit Save focused via D-pad",lambda x: focus_button(x,"soft_right"))
+            if action == "cancel":
+                key(21)
+                wait("edit Cancel focused via D-pad",lambda x: focus_button(x,"soft_left"))
+            key(OK)
+            wait("edited existing synthetic account, no duplicate",lambda x: stored(x)
+                 and len([n for n in x.iter("node") if n.get("text") == ACCOUNT
+                          and n.get("resource-id","").endswith(":id/name")]) == 1
+                 and match(x,resource="manual_form") is None)
+        print("Authenticator E2E: compact edit Save and Cancel reached with D-pad and invoked by OK")
+    finally:
+        adb("shell", "wm", "size", "reset")
+        adb("shell", "wm", "density", "reset")
+        screen_size = default_size
+    wait("account list at original geometry", stored)
     for opener in (LEFT, MENU):
         key(opener)
         wait("options menu", menu_open)
@@ -271,7 +354,7 @@ def main():
     key(LEFT)
     tap(wait("Settings in the menu", lambda x: match(x, text="Settings") if menu_open(x) else None))
     tap(wait("password switch", lambda x: match(x, resource="row_password")))
-    wait("Back / Save on the password screen", bar("Back", "", "Save"))
+    wait("Back / Save on the password screen", bar("Back", "OK", "Save"))
     time.sleep(1)
     adb("shell", "input", "text", password)
     key(DOWN)
@@ -280,13 +363,18 @@ def main():
     wait("password saved by the right soft key",
          lambda x: match(x, resource="row_password") is not None and any(
              n.get("resource-id", "").endswith(":id/sw_password") and n.get("checked") == "true" for n in x.iter("node")))
-    for submit in (RIGHT, OK):
+    for submit in (RIGHT, OK, "FOCUS_OK"):
         adb("shell", "am", "force-stop", PKG)
         adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-        wait("Exit / Unlock on the lock screen", bar("Exit", "", "Unlock"))
+        wait("Exit / Unlock on the lock screen", bar("Exit", "OK", "Unlock"))
         time.sleep(1)
         adb("shell", "input", "text", password)
-        key(submit)
+        if submit == "FOCUS_OK":
+            key(DOWN)
+            wait("Unlock footer focused",lambda x: focus_button(x,"soft_right"))
+            key(OK)
+        else:
+            key(submit)
         wait("unlocked list", stored)
     print("Authenticator E2E: password saved and unlocked with the right soft key; OK unlocks too")
 

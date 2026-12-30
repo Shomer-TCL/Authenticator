@@ -86,6 +86,8 @@ public class MainActivity extends ThemedActivity {
         recoveryAction.setOnClickListener(v -> recoverVault());
         installSoftAction(R.id.soft_left, this::performLeftAction);
         installSoftAction(R.id.soft_right, this::openAdd);
+        findViewById(R.id.soft_left).setNextFocusRightId(R.id.soft_right);
+        findViewById(R.id.soft_right).setNextFocusLeftId(R.id.soft_left);
         if (savedInstanceState != null) {
             unlockPending = savedInstanceState.getBoolean(STATE_UNLOCK_PENDING);
             automaticUnlockOffered = savedInstanceState.getBoolean(STATE_UNLOCK_OFFERED);
@@ -147,7 +149,7 @@ public class MainActivity extends ThemedActivity {
         if (leftPress.handle(event, hasWindowFocus() && !isFinishing() && vaultState.recovery(),
                 this::performLeftAction)) return true;
         if (vaultState.recovery()) {
-            if (Dpad.isOk(event.getKeyCode())) return handleRecoveryKey(event);
+            if (Dpad.isOk(event.getKeyCode()) && recoveryAction.hasFocus()) return handleRecoveryKey(event);
             return super.dispatchKeyEvent(event);
         }
         if (Dpad.stepList(listView, event)) return true;
@@ -282,9 +284,9 @@ public class MainActivity extends ThemedActivity {
                 action.run();
             }
         });
-        // Expose the same visible actions to touch and accessibility, without
-        // creating new D-pad stops or changing physical key ownership.
-        label.setFocusable(false);
+        label.setBackgroundResource(R.drawable.dialog_softkey_bg);
+        label.setFocusable(true);
+        label.setOnFocusChangeListener((v, focused) -> updateSoftBar());
         label.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
@@ -296,19 +298,20 @@ public class MainActivity extends ThemedActivity {
 
     private void setSoftActionAvailable(int id, boolean available) {
         View label = findViewById(id);
-        label.setClickable(available);
-        label.setImportantForAccessibility(available
-                ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        SoftKeys.actionAvailable(label, available);
     }
 
     private void updateSoftBar() {
         setSoftActionAvailable(R.id.soft_left, vaultState.recovery() || vaultState.readable());
         setSoftActionAvailable(R.id.soft_right, vaultState.readable());
+        boolean footerFocused = findViewById(R.id.soft_left).hasFocus()
+                || findViewById(R.id.soft_right).hasFocus();
         if (vaultState.recovery()) {
-            SoftKeys.label(this, R.string.soft_back,
+            SoftKeys.label(this, R.string.soft_back, footerFocused ? R.string.soft_select :
                     vaultState == VaultPresentation.State.LOCKED ? R.string.soft_unlock : R.string.vault_retry, 0);
         } else if (vaultState.readable()) {
-            SoftKeys.label(this, R.string.soft_options, entries.isEmpty() ? 0 : R.string.soft_open, R.string.soft_add);
+            SoftKeys.label(this, R.string.soft_options, footerFocused ? R.string.soft_select :
+                    entries.isEmpty() ? 0 : R.string.soft_open, R.string.soft_add);
         } else {
             SoftKeys.label(this, 0, 0, 0);
         }

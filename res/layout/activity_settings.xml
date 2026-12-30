@@ -169,7 +169,7 @@
                 android:layout_height="44dp"
                 android:text="@string/opt_about"
                 style="@style/BtnOutline"
-                android:nextFocusUp="@+id/btn_import" />
+                android:nextFocusUp="@+id/btn_import" android:nextFocusDown="@id/soft_left" />
 
             <TextView
                 android:id="@+id/version_label"

@@ -3,6 +3,14 @@ package com.shomer.authenticator.dpad;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.text.TextUtils;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -37,29 +45,50 @@ public final class SoftKeys {
         set((TextView) a.findViewById(R.id.soft_right), right);
     }
 
-    /** For plain Back-only screens, offer the visible label without adding a D-pad focus stop. */
+    /** Back is independently selectable as well as being a physical softkey. */
     public static void exposeBackLabel(Activity activity) {
-        TextView label = activity.findViewById(R.id.soft_left);
+        exposeAction(activity, R.id.soft_left, activity::finish);
+    }
+
+    /** Attach a visible, focusable action to an existing fixed footer label. */
+    public static void exposeAction(Activity activity, int id, Runnable action) {
+        TextView label = activity.findViewById(id);
         ViewGroup.LayoutParams size = label.getLayoutParams();
         size.height = ViewGroup.LayoutParams.MATCH_PARENT;
         label.setLayoutParams(size);
         label.setGravity((label.getGravity() & ~Gravity.VERTICAL_GRAVITY_MASK) | Gravity.CENTER_VERTICAL);
+        label.setBackgroundResource(R.drawable.dialog_softkey_bg);
+        label.setPadding(dp(activity, 3), 0, dp(activity, 3), 0);
         label.setOnClickListener(view -> {
-            if (view.isShown() && view.hasWindowFocus() && !activity.isFinishing()) activity.finish();
+            if (view.isShown() && view.hasWindowFocus() && view.isClickable()
+                    && !activity.isFinishing()) action.run();
         });
-        label.setFocusable(false);
-        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        label.setTag(R.id.soft_action_registered, Boolean.TRUE);
         label.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName(Button.class.getName());
+                if (host.isClickable()) info.setClassName(Button.class.getName());
             }
         });
+        actionAvailable(label, label.length() > 0);
+        View left = activity.findViewById(R.id.soft_left);
+        View right = activity.findViewById(R.id.soft_right);
+        left.setNextFocusRightId(R.id.soft_right);
+        right.setNextFocusLeftId(R.id.soft_left);
+    }
+
+    public static void actionAvailable(View label, boolean available) {
+        label.setClickable(available);
+        label.setFocusable(available);
+        label.setImportantForAccessibility(available
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
     private static void set(TextView v, int res) {
         if (v == null) return;
         if (res == 0) v.setText(""); else v.setText(res);
+        if (Boolean.TRUE.equals(v.getTag(R.id.soft_action_registered)))
+            actionAvailable(v, res != 0);
     }
 
     /**
@@ -89,6 +118,15 @@ public final class SoftKeys {
             @Override public boolean onKey(DialogInterface di, int keyCode, KeyEvent e) {
                 if (!isLeft(keyCode) && !isRight(keyCode)) {
                     if (e.getAction() == KeyEvent.ACTION_DOWN) press.clear();
+                    android.widget.ListView list = d.getListView();
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                            && e.getAction() == KeyEvent.ACTION_DOWN && list != null
+                            && list.hasFocus() && list.getCount() > 0
+                            && list.getSelectedItemPosition() == list.getCount() - 1) {
+                        Button back = d.getButton(DialogInterface.BUTTON_NEGATIVE);
+                        if (back != null && back.isShown() && back.isEnabled()
+                                && back.requestFocus()) return true;
+                    }
                     return false;
                 }
                 if (!d.isShowing() || !decor.hasWindowFocus()) {
@@ -106,23 +144,154 @@ public final class SoftKeys {
                 return true;
             }
         });
-        // The dialog's buttons stay on screen as the soft-key labels (left = negative,
-        // right = positive); they are not D-pad stops, so the list or field keeps focus.
-        for (int w : new int[] {DialogInterface.BUTTON_NEGATIVE,
-                DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEUTRAL}) {
-            Button b = d.getButton(w);
-            if (b != null) { b.setFocusable(false); b.setAllCaps(false); }
-        }
-        // Material puts the negative button on the right, beside the positive one; move it to
-        // the far left so each label sits above the soft key that fires it.
-        Button neg = d.getButton(DialogInterface.BUTTON_NEGATIVE);
-        if (neg != null && neg.getParent() instanceof android.view.ViewGroup) {
-            android.view.ViewGroup bar = (android.view.ViewGroup) neg.getParent();
-            bar.removeView(neg);
-            bar.addView(neg, 0);
-        }
+        installDialogBar(d);
         return d;
     }
+
+    /**
+     * Keep the real AlertDialog action objects (including their original IDs,
+     * handlers and disabled state). Give them a full-width Shomer softkey bar
+     * at the bottom of the modal window, rather than floating in its message
+     * panel. A native button handles D-pad OK itself; SoftKeys only owns L/R.
+     */
+    private static void installDialogBar(AlertDialog d) {
+        Window window = d.getWindow();
+        Context c = d.getContext();
+        Button neg = d.getButton(DialogInterface.BUTTON_NEGATIVE);
+        Button pos = d.getButton(DialogInterface.BUTTON_POSITIVE);
+        Button neutral = d.getButton(DialogInterface.BUTTON_NEUTRAL);
+        View oldFocus = window.getDecorView().findFocus();
+        ViewGroup content = window.findViewById(android.R.id.content);
+
+        // AOSP AlertDialog content is a single panel, while the ButtonBarLayout
+        // inside it contains the original buttons. Keep all the native message,
+        // list and custom content (including scrolling, validation and selection).
+        // No new click listeners replace those on the real action objects.
+        if (content != null && content.getChildCount() == 1) {
+            View originalPanel = content.getChildAt(0);
+            LinearLayout container = new LinearLayout(c);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setBackgroundColor(c.getColor(R.color.bg_page));
+            LinearLayout footer = new LinearLayout(c);
+            footer.setId(R.id.dialog_softkey_bar);
+            footer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            footer.setOrientation(LinearLayout.HORIZONTAL);
+            footer.setGravity(Gravity.CENTER_VERTICAL);
+            footer.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            footer.setBackgroundColor(c.getColor(R.color.bg_header));
+            footer.setPadding(dp(c, 3), 0, dp(c, 3), 0);
+
+            // Remove the original native button panel from the measuring layout.
+            // Only hide its own container after removing the buttons.
+            int panelId = c.getResources().getIdentifier("buttonPanel", "id", "android");
+            View originalButtons = panelId == 0 ? null : originalPanel.findViewById(panelId);
+            for (Button action : new Button[]{neg, neutral, pos}) {
+                if (action != null && action.getParent() instanceof ViewGroup)
+                    ((ViewGroup) action.getParent()).removeView(action);
+            }
+            if (originalButtons != null) originalButtons.setVisibility(View.GONE);
+            content.removeView(originalPanel);
+            container.addView(originalPanel, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            appendAction(c, footer, neg, Gravity.START, 2);
+            if (neutral != null && neutral.getVisibility() == View.VISIBLE) {
+                appendAction(c, footer, neutral, Gravity.CENTER, 2);
+            } else {
+                TextView hint = new TextView(c);
+                hint.setId(R.id.dialog_soft_center);
+                hint.setText(R.string.dialog_ok_hint);
+                hint.setGravity(Gravity.CENTER);
+                hint.setTextColor(c.getColor(R.color.accent));
+                hint.setTypeface(null, Typeface.BOLD);
+                hint.setTextSize(13);
+                hint.setFocusable(false);
+                footer.addView(hint, new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            }
+            appendAction(c, footer, pos, Gravity.END, 2);
+            container.addView(footer, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 32)));
+            content.addView(container, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            window.setBackgroundDrawable(new ColorDrawable(c.getColor(R.color.bg_page)));
+            window.getDecorView().setPadding(0, 0, 0, 0);
+            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT);
+            window.setGravity(Gravity.BOTTOM);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+            // Arrows navigate explicitly between the actual footer actions.
+            // Vertical search remains native so lists and custom fields can
+            // retain their focus and scroll. Never default a destructive
+            // confirmation to its positive action.
+            if (neg != null && pos != null && neg.getVisibility() == View.VISIBLE
+                    && pos.getVisibility() == View.VISIBLE) {
+                neg.setNextFocusRightId(neutral != null && neutral.getVisibility() == View.VISIBLE
+                        ? neutral.getId() : pos.getId());
+                pos.setNextFocusLeftId(neutral != null && neutral.getVisibility() == View.VISIBLE
+                        ? neutral.getId() : neg.getId());
+                if (neutral != null && neutral.getVisibility() == View.VISIBLE) {
+                    neutral.setNextFocusLeftId(neg.getId());
+                    neutral.setNextFocusRightId(pos.getId());
+                }
+            }
+            if (d.getListView() != null) {
+                d.getListView().requestFocus();
+            } else if (oldFocus instanceof android.widget.EditText && oldFocus.isShown()) {
+                oldFocus.requestFocus();
+            } else if (neg != null && neg.getVisibility() == View.VISIBLE && neg.isEnabled()) {
+                neg.requestFocus();
+            } else if (pos != null && pos.getVisibility() == View.VISIBLE && pos.isEnabled()) {
+                pos.requestFocus();
+            }
+        } else {
+            // OEMs with different content hierarchy still get readable,
+            // focusable real buttons, rather than a lost action.
+            for (Button action : new Button[]{neg, neutral, pos}) {
+                if (action != null && action.getVisibility() == View.VISIBLE)
+                    styleDialogAction(c, action, Gravity.CENTER);
+            }
+        }
+        com.shomer.authenticator.TclMenuBar.guardDialog(window);
+    }
+
+    private static void appendAction(Context c, LinearLayout footer, Button b, int gravity, float weight) {
+        if (b == null || b.getVisibility() != View.VISIBLE) {
+            View spacer = new View(c);
+            footer.addView(spacer, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, weight));
+            return;
+        }
+        styleDialogAction(c, b, gravity);
+        footer.addView(b, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.MATCH_PARENT, weight));
+    }
+
+    private static void styleDialogAction(Context c, Button b, int gravity) {
+        b.setAllCaps(false);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(c, 5), 0, dp(c, 5), 0);
+        b.setGravity(gravity | Gravity.CENTER_VERTICAL);
+        b.setSingleLine(true);
+        b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setTextSize(13);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setBackgroundTintList(null);
+        b.setBackgroundResource(R.drawable.dialog_softkey_bg);
+        b.setTextColor(new ColorStateList(new int[][]{
+                new int[]{-android.R.attr.state_enabled}, new int[]{}},
+                new int[]{c.getColor(R.color.text_hint), c.getColor(R.color.text_primary)}));
+        b.setFocusable(true);
+        b.setFocusableInTouchMode(true);
+    }
+
+    private static int dp(Context context, float value) {
+        return Math.round(context.getResources().getDisplayMetrics().density * value);
+    }
+
     /** Back-only screens ignore a release inherited from a different window. */
     public static final class BackPress {
         private final DialogPress press = new DialogPress();

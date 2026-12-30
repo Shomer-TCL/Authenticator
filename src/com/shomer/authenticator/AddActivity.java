@@ -65,13 +65,20 @@ public class AddActivity extends ThemedActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_add);
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
+        SoftKeys.exposeAction(this, R.id.soft_left, this::onBackPressed);
+        findViewById(R.id.soft_left).setNextFocusUpId(R.id.btn_import_file);
+        SoftKeys.exposeAction(this, R.id.soft_right, () -> {
+            if (manualForm != null && manualForm.isShown()) saveManual();
+        });
 
         manualForm=findViewById(R.id.manual_form);
         methodPanel=findViewById(R.id.add_methods);parametersLabel=findViewById(R.id.btn_parameters);statusLabel=findViewById(R.id.add_status);
         updateParameters();
         parametersLabel.setOnClickListener(v->showParameters());
         findViewById(R.id.btn_import_file).setOnClickListener(v->startActivity(new Intent(this,SettingsActivity.class).putExtra("start_import",true)));
-        if(editPending!=null){editing=editPending;editPending=null;fillReview(editing);}
+        if(editPending!=null){editing=editPending;editPending=null;
+            ((TextView)findViewById(R.id.add_header_title)).setText(R.string.edit_account_title);
+            fillReview(editing);}
         if(savedInstanceState!=null&&savedInstanceState.getBoolean("was_editing")&&editing==null){
             Toast.makeText(this,"Reopen account to continue editing.",Toast.LENGTH_LONG).show();finish();return;
         }
@@ -108,10 +115,6 @@ public class AddActivity extends ThemedActivity {
             @Override public void onClick(View v) { launchPicker(); }
         });
 
-        ((Button) findViewById(R.id.btn_save)).setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { saveManual(); }
-        });
-
         ((EditText) findViewById(R.id.edit_name)).setOnEditorActionListener(this::handleManualEditorAction);
         ((EditText) findViewById(R.id.edit_seed)).setOnEditorActionListener(this::handleManualEditorAction);
     }
@@ -125,13 +128,15 @@ public class AddActivity extends ThemedActivity {
         if (isFinishing() || !hasWindowFocus() || !manualForm.isShown()
                 || !editor.isShown() || !editor.hasFocus()) return true;
         if (next) findViewById(R.id.edit_seed).requestFocus();
-        else findViewById(R.id.btn_save).requestFocusFromTouch();
+        else findViewById(R.id.soft_right).requestFocusFromTouch();
         return true;
     }
 
     private void showManualForm() {
         manualForm.setVisibility(View.VISIBLE);methodPanel.setVisibility(View.GONE);((ScrollView)findViewById(R.id.page_scroll)).scrollTo(0,0);
-        SoftKeys.label(this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
+        SoftKeys.label(this, R.string.btn_cancel, R.string.soft_select, R.string.soft_save);
+        findViewById(R.id.soft_right).setNextFocusUpId(R.id.btn_parameters);
+        findViewById(R.id.soft_left).setNextFocusUpId(R.id.btn_parameters);
     }
 
     @Override
@@ -308,14 +313,17 @@ public class AddActivity extends ThemedActivity {
         String[] types={"TOTP","HOTP"},algs={"SHA1","SHA256","SHA512"};
         android.widget.Spinner type=spinner(fields,"Type",types,draft.isHotp()?1:0),alg=spinner(fields,"Algorithm",algs,"SHA256".equals(draft.algorithm)?1:"SHA512".equals(draft.algorithm)?2:0),digits=spinner(fields,"Digits",new String[]{"6","7","8"},draft.digits-6);
         TextView caption=new TextView(this);fields.addView(caption);
-        EditText value=new EditText(this);value.setSingleLine(true);value.setSaveEnabled(false);value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);fields.addView(value);
+        EditText value=new EditText(this);value.setId(View.generateViewId());value.setSingleLine(true);value.setSaveEnabled(false);value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);fields.addView(value);
         int[] last={type.getSelectedItemPosition()};caption.setText(last[0]==1?"Counter":"Period (seconds)");value.setText(last[0]==1?Long.toString(draft.counter):Integer.toString(draft.period));
         type.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(android.widget.AdapterView<?> p){}
             public void onItemSelected(android.widget.AdapterView<?> p,View v,int n,long id){if(n!=last[0]){last[0]=n;caption.setText(n==1?"Counter":"Period (seconds)");value.setText(n==1?Long.toString(draft.counter):Integer.toString(draft.period));}}
         });
         ScrollView scroll=new ScrollView(this);scroll.addView(fields);
-        AlertDialog d=SoftKeys.wire(new AlertDialog.Builder(this).setTitle("OTP parameters").setView(scroll).setNegativeButton(R.string.btn_cancel,null).setPositiveButton("Done",null).show());type.requestFocus();
+        AlertDialog d=SoftKeys.wire(new AlertDialog.Builder(this).setTitle("OTP parameters").setView(scroll).setNegativeButton(R.string.btn_cancel,null).setPositiveButton("Done",null).show());
+        value.setNextFocusDownId(android.R.id.button1);
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setNextFocusUpId(value.getId());
+        type.requestFocus();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             TotpEntry next=draft.copy();next.type=type.getSelectedItemPosition()==1?"hotp":"totp";next.algorithm=algs[alg.getSelectedItemPosition()];next.digits=digits.getSelectedItemPosition()+6;
             try{if(next.isHotp())next.counter=OtpAuthUri.unsigned(value.getText().toString());else next.period=OtpAuthUri.number(value.getText().toString(),86400);
@@ -444,7 +452,7 @@ public class AddActivity extends ThemedActivity {
     }
 
     @Override public void onBackPressed(){
-        if(manualForm.isShown()&&editing==null){manualForm.setVisibility(View.GONE);methodPanel.setVisibility(View.VISIBLE);SoftKeys.label(this,R.string.soft_back,R.string.soft_select,0);findViewById(R.id.card_manual).requestFocus();return;}
+        if(manualForm.isShown()&&editing==null){manualForm.setVisibility(View.GONE);methodPanel.setVisibility(View.VISIBLE);SoftKeys.label(this,R.string.soft_back,R.string.soft_select,0);findViewById(R.id.soft_left).setNextFocusUpId(R.id.btn_import_file);findViewById(R.id.card_manual).requestFocus();return;}
         super.onBackPressed();
     }
     @Override
@@ -485,6 +493,13 @@ public class AddActivity extends ThemedActivity {
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) savePress.reset();
         if (leftPress.handle(event, hasWindowFocus() && !isFinishing(), this::onBackPressed)) return true;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && key == KeyEvent.KEYCODE_DPAD_DOWN) {
+            View focus = getCurrentFocus();
+            if (focus == parametersLabel && manualForm.isShown()
+                    && findViewById(R.id.soft_right).requestFocus()) return true;
+            if (focus == findViewById(R.id.btn_import_file) && methodPanel.isShown()
+                    && findViewById(R.id.soft_left).requestFocus()) return true;
+        }
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }

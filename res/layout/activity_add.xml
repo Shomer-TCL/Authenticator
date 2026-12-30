@@ -30,6 +30,7 @@
             android:focusable="false" />
 
         <TextView
+            android:id="@+id/add_header_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -232,7 +233,7 @@
 
                 <Button android:id="@+id/btn_import_file" android:layout_width="match_parent"
                     android:layout_height="44dp" android:text="Import file / OTP links"
-                    android:nextFocusUp="@+id/card_picture" style="@style/BtnOutline"/>
+                    android:nextFocusUp="@+id/card_picture" android:nextFocusDown="@id/soft_left" style="@style/BtnOutline"/>
             </LinearLayout>
             <!-- Manual entry form (shown when card_manual tapped) -->
             <LinearLayout
@@ -275,15 +276,8 @@
 
                 <Button android:id="@+id/btn_parameters" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:minHeight="44dp" android:text="OTP parameters"
-                    android:nextFocusUp="@+id/edit_seed" android:nextFocusDown="@+id/btn_save" style="@style/BtnOutline" />
+                    android:nextFocusUp="@+id/edit_seed" android:nextFocusDown="@id/soft_right" style="@style/BtnOutline" />
 
-                <Button
-                    android:id="@+id/btn_save"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:text="@string/btn_save"
-                    style="@style/BtnPrimary"
-                    android:nextFocusUp="@+id/btn_parameters" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
