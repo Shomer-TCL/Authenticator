@@ -2,6 +2,11 @@ name: Authenticator tests
 
 on:
   workflow_dispatch:
+    inputs:
+      retained_qr_lifecycle:
+        description: "Re-test exact run 52657022666 APK/fixture after picker-only QA change"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -24,6 +29,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.retained_qr_lifecycle) }}
     name: Build shared Authenticator APK and screen-reader fixture
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -154,6 +160,7 @@ jobs:
   native:
     name: Android 11 / cohesive vault lifecycle
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.retained_qr_lifecycle && needs.build.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -166,6 +173,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
@@ -173,6 +181,7 @@ jobs:
       - name: Ensure platform tools on fresh native runner
         run: sdkmanager 'platform-tools'
       - name: Download exact same-run original APK and fixture
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.retained_qr_lifecycle) }}
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT: ${{ needs.build.outputs.artifact }}
@@ -188,6 +197,45 @@ jobs:
           cp "$out/SyntheticImageAccount.png" "$RUNNER_TEMP/SyntheticImageAccount.png"
           mkdir "$RUNNER_TEMP/shomerdump"
           cp "$out/shomerdump.jar" "$RUNNER_TEMP/shomerdump/shomerdump.jar"
+      - name: Reuse immutable verified 52657022666 Authenticator artifact (QA-only change)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.retained_qr_lifecycle }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = Shomer-TCL/Authenticator
+          pinned=89d5ea66ba02d2fbb10eed466660c00c9e12cbba
+          run=52657022666
+          artifact=18201282581
+          digest=127da7ebc31f6b0d9671a15ac177bbba6ce6e08271a4ca5a0ad131b6a44ad856
+          git merge-base --is-ancestor "$pinned" "$GITHUB_SHA"
+          # Fail closed if any APK, tool, or fixture-generator source differs.
+          # Only the native Python automation and this workflow may change.
+          changed="$(git diff --name-only "$pinned" "$GITHUB_SHA")"
+          if printf '%s\n' "$changed" | grep -vE '^(\.github/scripts/authenticator-e2e\.py|\.github/workflows/tests\.yml)?$'; then
+            echo "Non-QA source differs; full build required."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" | jq -e '
+            [.jobs[] | select(.id == 162955842752 and .name == "Build shared Authenticator APK and screen-reader fixture" and .conclusion == "success")] | length == 1
+          '
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$RUNNER_TEMP/auth-artifact-metadata.json"
+          jq -e --arg sha "$pinned" --arg digest "sha256:$digest" --argjson run "$run" --argjson artifact "$artifact" '
+            .id == $artifact and .expired == false and .digest == $digest and
+            .workflow_run.id == $run and .workflow_run.head_sha == $sha
+          ' "$RUNNER_TEMP/auth-artifact-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/auth-retained.zip"
+          printf '%s  %s\n' "$digest" "$RUNNER_TEMP/auth-retained.zip" | sha256sum --check --strict
+          out="$RUNNER_TEMP/shared-auth-qa"
+          mkdir "$out"
+          unzip -q "$RUNNER_TEMP/auth-retained.zip" -d "$out"
+          test "$(cat "$out/commit.txt")" = "$pinned"
+          (cd "$out" && sha256sum -c --strict SHA256SUMS)
+          cp "$out/TotpApp.apk" TotpApp.apk
+          cp "$out/SyntheticImageAccount.png" "$RUNNER_TEMP/SyntheticImageAccount.png"
+          mkdir "$RUNNER_TEMP/shomerdump"
+          cp "$out/shomerdump.jar" "$RUNNER_TEMP/shomerdump/shomerdump.jar"
+          echo "Verified exact retained artifact: $artifact from run $run, source $pinned"
       - name: Restore Android 11 default system image (no emulator data)
         continue-on-error: true
         id: image_cache
@@ -231,4 +279,13 @@ jobs:
         env:
           BUILD_RESULT: ${{ needs.build.result }}
           NATIVE_RESULT: ${{ needs.native.result }}
-        run: test "$BUILD_RESULT" = success && test "$NATIVE_RESULT" = success
+          RETAINED: ${{ github.event_name == 'workflow_dispatch' && inputs.retained_qr_lifecycle }}
+        run: |
+          test "$NATIVE_RESULT" = success
+          if [[ "$RETAINED" = true ]]; then
+            # Native success entails the exact prior build/artifact metadata,
+            # allowlisted test-only diff, and both inner and archive hashes.
+            test "$BUILD_RESULT" = skipped
+          else
+            test "$BUILD_RESULT" = success
+          fi

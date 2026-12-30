@@ -223,31 +223,55 @@ def main():
     # does not show the synthetic file. The app itself uses physical Save below.
     def qr_file(screen):
         named = next((n for n in screen.iter("node") if "SyntheticImageAccount" in n.get("text","")), None)
-        if named is not None:
-            return named
-        # Android 11 DocumentsUI's image grid omits filename accessibility
-        # nodes, exposing only thumbnail. In the verified fixture-only
-        # Downloads directory a sole thumbnail is the exact PNG; the app's
-        # positive review and stored account checks verify its decoded bytes.
-        in_downloads = any(n.get("text") == "Downloads" and n.get("resource-id","").endswith(":id/breadcrumb_text") for n in screen.iter("node"))
-        thumbnails = [n for n in screen.iter("node") if n.get("resource-id","").endswith(":id/thumbnail")]
-        return thumbnails[0] if in_downloads and len(thumbnails) == 1 else None
-    deadline = time.monotonic()+20
+        if named is None:
+            return None
+        parents = {child: parent for parent in screen.iter() for child in parent}
+        item = named
+        # Tap the clickable document row, not its icon/preview overlay.
+        while item is not None:
+            if item.get("resource-id","").endswith(":id/item_root"):
+                return named  # title's bounds avoid the separate icon/preview button
+            if item.get("clickable") == "true" and item.get("enabled") == "true":
+                return item
+            item = parents.get(item)
+            if item is not None and item.get("resource-id","").endswith(":id/dir_list"):
+                break
+        return named
+    deadline = time.monotonic()+30
     image_node = None
+    list_requested = False
     while time.monotonic()<deadline:
         try:
             picker_tree=root(); image_node=qr_file(picker_tree)
             if image_node is not None: break
+            # On the observed Android 11 Downloads image grid, the only
+            # document thumbnail is a preview affordance, not its open row.
+            # The visible DocumentsUI list-mode action exposes the filename.
+            list_mode=match(picker_tree,resource="sub_menu_list")
+            if list_mode is not None and not list_requested:
+                tap(list_mode)
+                list_requested=True
+                time.sleep(1)
+                continue
             download=match(picker_tree,text="Downloads")
-            if download is not None: tap(download)
-            else:
+            in_downloads = any(n.get("text")=="Downloads" and n.get("resource-id","").endswith(":id/breadcrumb_text") for n in picker_tree.iter("node"))
+            if download is not None and not in_downloads:
+                tap(download)
+                list_requested=False
+            elif match(picker_tree,resource="thumbnail") is None:
                 drawer=next((n for n in picker_tree.iter("node") if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
-                if drawer is not None:tap(drawer)
+                if drawer is not None and not any(n.get("text")=="Downloads" for n in picker_tree.iter("node")):
+                    tap(drawer)
         except (ET.ParseError,RuntimeError,subprocess.TimeoutExpired):pass
         time.sleep(0.7)
     if image_node is None:
-        image_node=wait("synthetic QR in document picker",qr_file)
+        image_node=wait("named synthetic QR in DocumentsUI list",qr_file)
+    if image_node.get("enabled") != "true":
+        raise AssertionError("Synthetic QR picker row disabled")
     tap(image_node)
+    # The click is successful only when DocumentsUI actually returns.
+    # Do not proceed to Save while the external picker is still visible.
+    wait("document picker returned QR image",lambda x:match(x,resource="add_status") is not None or match(x,resource="edit_name") is not None)
     wait("reviewed QR parameters",lambda x:match(x,resource="btn_parameters") is not None and
          "SHA256" in match(x,resource="btn_parameters").get("text","") and "45s" in match(x,resource="btn_parameters").get("text",""))
     key(RIGHT)
