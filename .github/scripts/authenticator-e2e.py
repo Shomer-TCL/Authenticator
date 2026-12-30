@@ -1,5 +1,6 @@
 """Verify public demo import and reopening in a disposable Android emulator."""
 import os
+import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -206,6 +207,13 @@ def main():
     fixture_path = os.path.join(os.environ["RUNNER_TEMP"], "SyntheticImageAccount.png")
     adb("shell", "mkdir", "-p", "/sdcard/Download")
     adb("push", fixture_path, "/sdcard/Download/SyntheticImageAccount.png")
+    # This is a clean, disposable emulator. Assert the only Download file is
+    # our generated fixture with exact bytes before testing the picker.
+    names = adb("shell", "ls", "-A", "/sdcard/Download").splitlines()
+    if names != ["SyntheticImageAccount.png"]:
+        raise AssertionError("Download directory is not a fixture-only directory")
+    if adb("shell", "sha256sum", "/sdcard/Download/SyntheticImageAccount.png").split()[0] != hashlib.sha256(Path(fixture_path).read_bytes()).hexdigest():
+        raise AssertionError("Synthetic QR bytes changed in transfer")
     adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
         "-d", "file:///sdcard/Download/SyntheticImageAccount.png")
     key(RIGHT)
@@ -214,7 +222,16 @@ def main():
     # DocumentsUI is an external ROM component; navigate its own drawer if Recents
     # does not show the synthetic file. The app itself uses physical Save below.
     def qr_file(screen):
-        return next((n for n in screen.iter("node") if "SyntheticImageAccount" in n.get("text","")), None)
+        named = next((n for n in screen.iter("node") if "SyntheticImageAccount" in n.get("text","")), None)
+        if named is not None:
+            return named
+        # Android 11 DocumentsUI's image grid omits filename accessibility
+        # nodes, exposing only thumbnail. In the verified fixture-only
+        # Downloads directory a sole thumbnail is the exact PNG; the app's
+        # positive review and stored account checks verify its decoded bytes.
+        in_downloads = any(n.get("text") == "Downloads" and n.get("resource-id","").endswith(":id/breadcrumb_text") for n in screen.iter("node"))
+        thumbnails = [n for n in screen.iter("node") if n.get("resource-id","").endswith(":id/thumbnail")]
+        return thumbnails[0] if in_downloads and len(thumbnails) == 1 else None
     deadline = time.monotonic()+20
     image_node = None
     while time.monotonic()<deadline:
