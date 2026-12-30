@@ -210,9 +210,9 @@ jobs:
           digest=127da7ebc31f6b0d9671a15ac177bbba6ce6e08271a4ca5a0ad131b6a44ad856
           git merge-base --is-ancestor "$pinned" "$GITHUB_SHA"
           # Fail closed if any APK, tool, or fixture-generator source differs.
-          # Only the native Python automation and this workflow may change.
+          # Only the native Python automation, isolated picker helper, and workflow may change.
           changed="$(git diff --name-only "$pinned" "$GITHUB_SHA")"
-          if printf '%s\n' "$changed" | grep -vE '^(\.github/scripts/authenticator-e2e\.py|\.github/workflows/tests\.yml)?$'; then
+          if printf '%s\n' "$changed" | grep -vE '^(\.github/scripts/authenticator-e2e\.py|\.github/workflows/tests\.yml|\.github/scripts/qr-picker-fixture/(AndroidManifest\.xml|PickerActivity\.java|ImageProvider\.java|build\.sh))?$'; then
             echo "Non-QA source differs; full build required."
             exit 1
           fi
@@ -253,6 +253,10 @@ jobs:
         # The emulator needs about 7.4 GB for its default data partition; runners now
         # have 4-7 GB free. Drop preinstalled toolchains this job never uses.
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL"; df -h /
+      - name: Build isolated synthetic chooser (not the Authenticator APK)
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1'
+          bash .github/scripts/qr-picker-fixture/build.sh
       - name: Check synthetic import and vault reopening on Android 11
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:

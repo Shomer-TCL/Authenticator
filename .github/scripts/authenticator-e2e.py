@@ -1,6 +1,5 @@
 """Verify public demo import and reopening in a disposable Android emulator."""
 import os
-import hashlib
 from pathlib import Path
 import re
 import subprocess
@@ -202,76 +201,37 @@ def main():
     wait("scanner returned to Add",lambda x:match(x,resource="card_manual") is not None)
     key(LEFT)
     wait("scanner returned to accounts",stored)
-    # Decode an actual generated PNG using the system document picker and review/save with
-    # the physical keypad. Only public RFC fixture input is in this file.
-    fixture_path = os.path.join(os.environ["RUNNER_TEMP"], "SyntheticImageAccount.png")
-    adb("shell", "mkdir", "-p", "/sdcard/Download")
-    adb("push", fixture_path, "/sdcard/Download/SyntheticImageAccount.png")
-    # This is a clean, disposable emulator. Assert the only Download file is
-    # our generated fixture with exact bytes before testing the picker.
-    names = adb("shell", "ls", "-A", "/sdcard/Download").splitlines()
-    if names != ["SyntheticImageAccount.png"]:
-        raise AssertionError("Download directory is not a fixture-only directory")
-    if adb("shell", "sha256sum", "/sdcard/Download/SyntheticImageAccount.png").split()[0] != hashlib.sha256(Path(fixture_path).read_bytes()).hexdigest():
-        raise AssertionError("Synthetic QR bytes changed in transfer")
-    adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-        "-d", "file:///sdcard/Download/SyntheticImageAccount.png")
-    key(RIGHT)
-    wait("add methods", lambda x: match(x, resource="card_manual") is not None)
-    tap(wait("use image", lambda x: match(x, resource="card_picture")))
-    # DocumentsUI is an external ROM component; navigate its own drawer if Recents
-    # does not show the synthetic file. The app itself uses physical Save below.
-    def qr_file(screen):
-        named = next((n for n in screen.iter("node") if "SyntheticImageAccount" in n.get("text","")), None)
-        if named is None:
-            return None
-        parents = {child: parent for parent in screen.iter() for child in parent}
-        item = named
-        # Tap the clickable document row, not its icon/preview overlay.
-        while item is not None:
-            if item.get("resource-id","").endswith(":id/item_root"):
-                return named  # title's bounds avoid the separate icon/preview button
-            if item.get("clickable") == "true" and item.get("enabled") == "true":
-                return item
-            item = parents.get(item)
-            if item is not None and item.get("resource-id","").endswith(":id/dir_list"):
-                break
-        return named
-    deadline = time.monotonic()+30
-    image_node = None
-    list_requested = False
-    while time.monotonic()<deadline:
-        try:
-            picker_tree=root(); image_node=qr_file(picker_tree)
-            if image_node is not None: break
-            # On the observed Android 11 Downloads image grid, the only
-            # document thumbnail is a preview affordance, not its open row.
-            # The visible DocumentsUI list-mode action exposes the filename.
-            list_mode=match(picker_tree,resource="sub_menu_list")
-            if list_mode is not None and not list_requested:
-                tap(list_mode)
-                list_requested=True
-                time.sleep(1)
-                continue
-            download=match(picker_tree,text="Downloads")
-            in_downloads = any(n.get("text")=="Downloads" and n.get("resource-id","").endswith(":id/breadcrumb_text") for n in picker_tree.iter("node"))
-            if download is not None and not in_downloads:
-                tap(download)
-                list_requested=False
-            elif match(picker_tree,resource="thumbnail") is None:
-                drawer=next((n for n in picker_tree.iter("node") if n.get("content-desc") in ("Show roots","Open navigation drawer")),None)
-                if drawer is not None and not any(n.get("text")=="Downloads" for n in picker_tree.iter("node")):
-                    tap(drawer)
-        except (ET.ParseError,RuntimeError,subprocess.TimeoutExpired):pass
-        time.sleep(0.7)
-    if image_node is None:
-        image_node=wait("named synthetic QR in DocumentsUI list",qr_file)
-    if image_node.get("enabled") != "true":
-        raise AssertionError("Synthetic QR picker row disabled")
-    tap(image_node)
-    # The click is successful only when DocumentsUI actually returns.
-    # Do not proceed to Save while the external picker is still visible.
-    wait("document picker returned QR image",lambda x:match(x,resource="add_status") is not None or match(x,resource="edit_name") is not None)
+    # Real activity result and read-only content URI from a CI-only synthetic chooser.
+    # The Android 11 system DocumentsUI opened and exposed the exact file in previous
+    # runs, but automated row taps never returned; this tests app logic independently
+    # from that external component. Nothing in the production APK is instrumented.
+    chooser = "com.shomer.qa.qrpicker"
+    doc_intent = ("-a", "android.intent.action.OPEN_DOCUMENT",
+                  "-c", "android.intent.category.OPENABLE", "-t", "image/*")
+    original = adb("shell", "cmd", "package", "resolve-activity", "--brief", *doc_intent)
+    docs = original.splitlines()[-1].split("/", 1)[0]
+    if docs not in ("com.android.documentsui", "com.google.android.documentsui"):
+        raise AssertionError("Expected Android 11 system document chooser")
+    adb("install", os.path.join(os.environ["RUNNER_TEMP"], "SyntheticQrPicker.apk"), timeout=60)
+    # Disposable emulator only. Disable the competing system chooser solely for this
+    # test, then restore it; never alter permissions/preferences on a real handset.
+    adb("shell", "pm", "disable-user", "--user", "0", docs)
+    try:
+        resolved = adb("shell", "cmd", "package", "resolve-activity", "--brief", *doc_intent)
+        if chooser not in resolved.splitlines()[-1]:
+            raise AssertionError("Unexpected synthetic picker handler")
+        key(RIGHT)
+        wait("add methods", lambda x: match(x, resource="card_manual") is not None)
+        tap(wait("use image", lambda x: match(x, resource="card_picture")))
+        choose = wait("real ACTION_OPEN_DOCUMENT synthetic chooser",
+                      lambda x: match(x, text="Select synthetic QR image"))
+        if choose.get("package") != chooser:
+            raise AssertionError("Synthetic chooser was not foreground")
+        key(OK)
+        wait("document picker returned QR image",
+             lambda x: match(x,resource="add_status") is not None or match(x,resource="edit_name") is not None)
+    finally:
+        adb("shell", "pm", "enable", "--user", "0", docs)
     wait("reviewed QR parameters",lambda x:match(x,resource="btn_parameters") is not None and
          "SHA256" in match(x,resource="btn_parameters").get("text","") and "45s" in match(x,resource="btn_parameters").get("text",""))
     key(RIGHT)
