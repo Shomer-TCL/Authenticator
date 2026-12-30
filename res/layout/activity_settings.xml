@@ -8,7 +8,7 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="30dp"
+        android:layout_height="32dp"
         android:background="@color/bg_header"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -22,7 +22,7 @@
             android:layout_height="48dp"
             android:background="@android:color/transparent"
             android:text="@string/btn_back"
-            android:textColor="@color/text_on_primary"
+            android:textColor="@color/text_primary"
             android:textSize="22sp"
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
@@ -33,7 +33,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/settings_title"
-            android:textColor="@color/text_on_primary"
+            android:textColor="@color/text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -50,6 +50,10 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="8dp">
+
+            <Button android:id="@+id/btn_theme" android:layout_width="match_parent"
+                android:layout_height="44dp" android:text="Theme" style="@style/BtnOutline"
+                android:layout_marginBottom="8dp" android:nextFocusDown="@+id/row_password" />
 
             <!-- ── SECURITY ───────────────────────────────────── -->
             <TextView
@@ -68,10 +72,10 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/btn_card"
                 android:orientation="horizontal"
-                android:padding="14dp"
+                android:padding="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:nextFocusUp="@+id/btn_back"
+                android:nextFocusUp="@+id/btn_theme"
                 android:nextFocusDown="@+id/btn_export_plain">
 
                 <LinearLayout
@@ -104,7 +108,7 @@
                     android:clickable="false" />
             </LinearLayout>
 
-            <View android:layout_width="match_parent" android:layout_height="22dp" />
+            <View android:layout_width="match_parent" android:layout_height="8dp" />
 
             <!-- ── BACKUP ─────────────────────────────────────── -->
             <TextView
@@ -146,7 +150,7 @@
                 android:nextFocusUp="@+id/btn_export_enc"
                 android:nextFocusDown="@+id/btn_about" />
 
-            <View android:layout_width="match_parent" android:layout_height="22dp" />
+            <View android:layout_width="match_parent" android:layout_height="8dp" />
 
             <!-- ── APP ────────────────────────────────────────── -->
             <TextView

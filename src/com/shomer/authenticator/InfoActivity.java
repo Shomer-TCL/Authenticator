@@ -15,7 +15,7 @@ import android.widget.Toast;
 import com.shomer.authenticator.dpad.Dpad;
 import com.shomer.authenticator.dpad.SoftKeys;
 
-public class InfoActivity extends Activity {
+public class InfoActivity extends ThemedActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

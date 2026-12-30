@@ -34,7 +34,7 @@ import java.util.concurrent.Executors;
 import com.shomer.authenticator.dpad.Dpad;
 import com.shomer.authenticator.dpad.SoftKeys;
 
-public class AddActivity extends Activity {
+public class AddActivity extends ThemedActivity {
 
     private static final int REQ_CAMERA      = 201;
     private static final int REQ_PICK_IMAGE  = 202;

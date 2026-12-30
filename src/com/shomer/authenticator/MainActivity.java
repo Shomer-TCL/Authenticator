@@ -32,7 +32,7 @@ import com.shomer.authenticator.dpad.SoftKeys;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainActivity extends Activity {
+public class MainActivity extends ThemedActivity {
 
     private static final int REQ_UNLOCK   = 100;
     private static final String STATE_UNLOCK_PENDING = "unlock_pending";

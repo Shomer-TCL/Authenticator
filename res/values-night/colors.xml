@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shomer modern palette (modern-1) -->
+    <color name="primary">#3D8BFF</color>
+    <color name="primary_dark">#0B0E13</color>
+    <color name="accent">#3D8BFF</color>
+    <color name="warn">#FF6B6B</color>
+
+    <color name="bg_page">#0B0E13</color>
+    <color name="bg_card">#161B22</color>
+    <color name="bg_header">#161B22</color>
+    <color name="bg_action_bar">#0B0E13</color>
+    <color name="bg_summary">#304A6F</color>
+
+    <color name="text_primary">#F2F4F7</color>
+    <color name="text_secondary">#B7C2D0</color>
+    <color name="text_hint">#A6B2C1</color>
+    <color name="text_on_primary">#FFFFFF</color>
+    <color name="code_color">#3D8BFF</color>
+
+    <color name="item_focused_bg">#304A6F</color>
+    <color name="item_pressed_bg">#2A313C</color>
+    <color name="item_focused_border">#3D8BFF</color>
+    <color name="row_selected_bg">#304A6F</color>
+    <color name="row_selected_warn">#FF8A80</color>
+
+    <color name="divider">#2A313C</color>
+    <color name="card_border">#2A313C</color>
+
+    <color name="btn_normal">#3D8BFF</color>
+    <color name="btn_focused">#2F74E0</color>
+    <color name="btn_pressed">#2563C9</color>
+    <color name="btn_disabled">#2A313C</color>
+
+    <color name="btn_outline_border">#3D8BFF</color>
+    <color name="btn_outline_text">#3D8BFF</color>
+    <color name="btn_outline_focused_bg">#304A6F</color>
+
+    <color name="ring_track">#2A313C</color>
+    <color name="ring_progress">#3D8BFF</color>
+    <color name="ring_warn">#FF6B6B</color>
+
+    <color name="edit_bg">#161B22</color>
+    <color name="edit_border">#2A313C</color>
+    <color name="focus_fill">#304A6F</color>
+</resources>

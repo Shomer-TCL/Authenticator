@@ -26,7 +26,7 @@ import com.shomer.authenticator.dpad.SoftKeys;
  *   MODE_SET    — password + confirm; sets up encryption, migrates plaintext.
  *   MODE_VERIFY — single password field; used to confirm before disabling.
  */
-public class PasswordActivity extends Activity {
+public class PasswordActivity extends ThemedActivity {
 
     public static final String EXTRA_MODE = "mode";
     public static final int MODE_UNLOCK = 0;

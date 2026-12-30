@@ -4,7 +4,7 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/softkey_bar"
     android:layout_width="match_parent"
-    android:layout_height="26dp"
+    android:layout_height="32dp"
     android:background="@color/bg_header"
     android:orientation="horizontal"
     android:gravity="center_vertical"

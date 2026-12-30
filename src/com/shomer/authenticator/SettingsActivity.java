@@ -26,7 +26,7 @@ import java.util.List;
 import com.shomer.authenticator.dpad.Dpad;
 import com.shomer.authenticator.dpad.SoftKeys;
 
-public class SettingsActivity extends Activity {
+public class SettingsActivity extends ThemedActivity {
 
     private static final int REQ_SET_PW       = 402;
     private static final int REQ_EXPORT_PLAIN = 410;
@@ -43,6 +43,12 @@ public class SettingsActivity extends Activity {
         SoftKeys.exposeBackLabel(this);
 
         swPassword = findViewById(R.id.sw_password);
+        TextView theme=findViewById(R.id.btn_theme);
+        int selectedMode=Math.max(0,Math.min(2,mode(this)));
+        theme.setText("Theme: "+MODES[selectedMode]);
+        theme.setOnClickListener(v->SoftKeys.wire(new AlertDialog.Builder(this).setTitle("Shomer appearance")
+            .setSingleChoiceItems(MODES,selectedMode,(d,w)->{d.dismiss();setMode(this,w);recreate();})
+            .setNegativeButton(R.string.btn_cancel,null).show()));
         swPassword.setChecked(EntryStore.isPasswordEnabled(this));
 
         ((TextView) findViewById(R.id.version_label))
