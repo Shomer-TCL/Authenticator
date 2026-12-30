@@ -224,9 +224,18 @@ def main():
         wait("add methods", lambda x: match(x, resource="card_manual") is not None)
         tap(wait("use image", lambda x: match(x, resource="card_picture")))
         choose = wait("real ACTION_OPEN_DOCUMENT synthetic chooser",
-                      lambda x: match(x, text="Select synthetic QR image"))
-        if choose.get("package") != chooser:
-            raise AssertionError("Synthetic chooser was not foreground")
+                      lambda x: next((n for n in x.iter("node")
+                                      if n.get("package") == chooser
+                                      and n.get("class") == "android.widget.Button"
+                                      and n.get("text", "").casefold() == "select synthetic qr image"
+                                      and n.get("enabled") == "true"), None))
+        if choose.get("focused") != "true":
+            # The single dedicated fixture control must own OK before proceeding.
+            # Switch from touch mode using D-pad, then wait for its actual focus.
+            key(DOWN)
+            wait("synthetic chooser button focus",
+                 lambda x: any(n.get("package") == chooser and n.get("class") == "android.widget.Button"
+                               and n.get("focused") == "true" for n in x.iter("node")))
         key(OK)
         wait("document picker returned QR image",
              lambda x: match(x,resource="add_status") is not None or match(x,resource="edit_name") is not None)
