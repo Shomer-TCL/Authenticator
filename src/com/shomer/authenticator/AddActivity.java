@@ -43,7 +43,14 @@ public class AddActivity extends ThemedActivity {
     private static final String STATE_CAMERA_FILE = "pendingCameraFile";
     private static final String STATE_MANUAL_FORM_VISIBLE = "manualFormVisible";
 
-    private View manualForm;
+    private View manualForm,methodPanel;
+    private TextView parametersLabel,statusLabel;
+    private TotpEntry draft=new TotpEntry(),editing;
+    private static TotpEntry editPending;
+    static void editNext(TotpEntry e){editPending=e.copy();}
+    static void clearEdit(){editPending=null;}
+    private int pendingRequest;
+    private AlertDialog reviewDialog;
     private final SoftKeys.BackPress leftPress = new SoftKeys.BackPress();
     private final AccountPress<View> savePress = new AccountPress<>();
     private Uri pendingPhotoUri;
@@ -58,9 +65,17 @@ public class AddActivity extends ThemedActivity {
         setContentView(R.layout.activity_add);
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, 0);
 
-        manualForm = findViewById(R.id.manual_form);
+        manualForm=findViewById(R.id.manual_form);
+        methodPanel=findViewById(R.id.add_methods);parametersLabel=findViewById(R.id.btn_parameters);statusLabel=findViewById(R.id.add_status);
+        updateParameters();
+        parametersLabel.setOnClickListener(v->showParameters());
+        if(editPending!=null){editing=editPending;editPending=null;fillReview(editing);}
+        if(savedInstanceState!=null&&savedInstanceState.getBoolean("was_editing")&&editing==null){
+            Toast.makeText(this,"Reopen account to continue editing.",Toast.LENGTH_LONG).show();finish();return;
+        }
         if (savedInstanceState != null) {
-            if (savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE)) showManualForm();
+            pendingRequest=savedInstanceState.getInt("pending_request");
+            if(savedInstanceState.getBoolean(STATE_MANUAL_FORM_VISIBLE))showManualForm();
             String cameraFile = savedInstanceState.getString(STATE_CAMERA_FILE);
             if (cameraFile != null && cameraFile.matches("auth-qr--?[0-9]+\\.jpg")) {
                 File photo = new File(getCacheDir(), cameraFile);
@@ -113,20 +128,21 @@ public class AddActivity extends ThemedActivity {
     }
 
     private void showManualForm() {
-        manualForm.setVisibility(View.VISIBLE);
+        manualForm.setVisibility(View.VISIBLE);methodPanel.setVisibility(View.GONE);((ScrollView)findViewById(R.id.page_scroll)).scrollTo(0,0);
         SoftKeys.label(this, R.string.soft_back, R.string.soft_select, R.string.soft_save);
     }
 
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putInt("pending_request",pendingRequest);state.putBoolean("was_editing",editing!=null);
         state.putBoolean(STATE_MANUAL_FORM_VISIBLE, manualForm.getVisibility() == View.VISIBLE);
         if (pendingPhoto != null) state.putString(STATE_CAMERA_FILE, pendingPhoto.getName());
     }
 
     // ── Camera ────────────────────────────────────────────────────────────
     private void launchCamera() {
-        if (pendingPhoto != null || qrOwner != null) return;
+        if(pendingRequest!=0||pendingPhoto!=null||qrOwner!=null||reviewDialog!=null)return;
         if (Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -141,12 +157,13 @@ public class AddActivity extends ThemedActivity {
             pendingPhotoUri = SharedFileProvider.getUriForFile(this, pendingPhoto);
             Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
             i.putExtra(MediaStore.EXTRA_OUTPUT, pendingPhotoUri);
-            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            i.setClipData(android.content.ClipData.newRawUri("QR capture",pendingPhotoUri));
             App.beginSubIntent();
-            beganLaunch = true;
-            startActivityForResult(i, REQ_CAMERA);
+            beganLaunch=true;pendingRequest=REQ_CAMERA;
+            startActivityForResult(i,REQ_CAMERA);
         } catch (Exception e) {
-            if (beganLaunch) App.endSubIntent();
+            if(beganLaunch)App.endSubIntent();pendingRequest=0;
             clearCameraPhoto();
             Toast.makeText(this, R.string.add_camera_unavailable,
                 Toast.LENGTH_LONG).show();
@@ -164,15 +181,15 @@ public class AddActivity extends ThemedActivity {
     }
 
     private void launchPicker() {
-        if (qrOwner != null) return;
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        if(pendingRequest!=0||qrOwner!=null||reviewDialog!=null)return;
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("image/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
         App.beginSubIntent();
         try {
-            startActivityForResult(i, REQ_PICK_IMAGE);
+            pendingRequest=REQ_PICK_IMAGE;startActivityForResult(i,REQ_PICK_IMAGE);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
-            App.endSubIntent(); // no external activity started, so there will be no result
+            pendingRequest=0;App.endSubIntent(); // no external activity started, so there will be no result
             Toast.makeText(this, R.string.add_picture_unavailable, Toast.LENGTH_SHORT).show();
         }
     }
@@ -180,42 +197,44 @@ public class AddActivity extends ThemedActivity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_CAMERA && req != REQ_PICK_IMAGE) return;
-        App.endSubIntent();
-        if (res != RESULT_OK) {
-            if (req == REQ_CAMERA) clearCameraPhoto();
-            return;
+        if((req!=REQ_CAMERA&&req!=REQ_PICK_IMAGE)||pendingRequest!=req)return;
+        pendingRequest=0;App.endSubIntent();
+        if(res!=RESULT_OK){if(req==REQ_CAMERA)clearCameraPhoto();showStatus("Canceled. You can try again.");return;}
+        Uri returned=data==null?null:data.getData();
+        Bitmap preview=null;
+        if(req==REQ_CAMERA&&data!=null&&data.getExtras()!=null){
+            Object thumb=data.getExtras().get("data");if(thumb instanceof Bitmap)preview=(Bitmap)thumb;
         }
-
-        final Uri imageUri = req == REQ_CAMERA ? pendingPhotoUri : data == null ? null : data.getData();
-        // Transfer ownership of this particular camera file to its decode task.
-        // A later activity or camera result must never clean up that task's file.
-        final File cameraPhoto = req == REQ_CAMERA ? takeCameraPhoto() : null;
-        if (imageUri == null || qrOwner != null) {
-            if (cameraPhoto != null) cameraPhoto.delete();
-            if (imageUri == null) Toast.makeText(this, "Could not load image", Toast.LENGTH_SHORT).show();
-            return;
+        final Uri imageUri=req==REQ_CAMERA&&pendingPhoto!=null&&pendingPhoto.length()>0?pendingPhotoUri:returned;
+        final File cameraPhoto=req==REQ_CAMERA?takeCameraPhoto():null;
+        final Bitmap cameraPreview=preview;
+        if((imageUri==null&&cameraPreview==null)||qrOwner!=null){
+            if(cameraPhoto!=null)cameraPhoto.delete();if(cameraPreview!=null)cameraPreview.recycle();
+            showStatus("Camera returned no image. Retry or use a saved QR image.");return;
         }
-
         final Object owner = new Object();
         qrOwner = owner;
         final Context app = getApplicationContext();
         final Handler main = new Handler(Looper.getMainLooper());
         final WeakReference<AddActivity> activity = new WeakReference<>(this);
-        Toast.makeText(this, "Reading QR image…", Toast.LENGTH_SHORT).show();
+        showStatus("Reading QR image…");
         qrWorker.execute(() -> {
             String decoded = null;
             boolean readError = false;
             Bitmap bitmap = null;
             try {
-                bitmap = decodeSubsampled(app, imageUri, 1280);
-                if (bitmap == null) readError = true;
-                else decoded = QrDecoder.decode(bitmap);
+                if(imageUri!=null){
+                    bitmap=decodeSubsampled(app,imageUri,1280);
+                    if(bitmap!=null)decoded=QrDecoder.decode(bitmap);
+                    if(decoded==null){if(bitmap!=null)bitmap.recycle();bitmap=decodeSubsampled(app,imageUri,2048);if(bitmap!=null)decoded=QrDecoder.decode(bitmap);}
+                }
+                if(decoded==null&&cameraPreview!=null)decoded=QrDecoder.decode(cameraPreview);
+                readError=bitmap==null&&cameraPreview==null;
             } catch (Exception | OutOfMemoryError e) {
                 readError = true;
             } finally {
-                if (bitmap != null) bitmap.recycle();
-                if (cameraPhoto != null) cameraPhoto.delete();
+                if(bitmap!=null)bitmap.recycle();if(cameraPreview!=null)cameraPreview.recycle();
+                if(cameraPhoto != null) cameraPhoto.delete();
             }
             final String text = decoded;
             final boolean failed = readError;
@@ -231,29 +250,69 @@ public class AddActivity extends ThemedActivity {
         qrOwner = null;
         if (isFinishing() || isDestroyed()) return;
         if (failed) {
-            Toast.makeText(this, R.string.add_image_read_failed, Toast.LENGTH_LONG).show();
+            showStatus(getString(R.string.add_image_read_failed));
             return;
         }
         if (text == null) {
-            Toast.makeText(this, "No QR code found in image", Toast.LENGTH_LONG).show();
+            showStatus("No QR found. Try a clearer, larger image.");
             return;
         }
 
-        final TotpEntry parsed = OtpAuthUri.parse(text);
-        if (parsed == null) {
-            // Maybe the QR is just a Base32 secret — prefill manual form
-            if (Base32.isValid(text)) {
-                offerScannedSeed(text);
-            } else {
-                Toast.makeText(this, R.string.import_invalid_qr,
-                        Toast.LENGTH_LONG).show();
-            }
+        if(text.trim().toLowerCase(java.util.Locale.ROOT).startsWith("otpauth-migration://")){
+            try{reviewDialog=ImportReview.show(this,GoogleMigration.parse(text),this::finish);
+                if(reviewDialog!=null)reviewDialog.setOnDismissListener(d->reviewDialog=null);
+                else showStatus("No new supported accounts in transfer.");}
+            catch(Exception bad){showStatus("Invalid Google transfer QR.");}return;
+        }
+        TotpEntry parsed=OtpAuthUri.parse(text);
+        if(parsed!=null){
+            EditText seed=findViewById(R.id.edit_seed);
+            if(seed.length()>0){
+                reviewDialog=SoftKeys.wire(new AlertDialog.Builder(this).setTitle("Replace unsaved draft?")
+                    .setMessage("Use the scanned account instead.").setNegativeButton(R.string.btn_cancel,null)
+                    .setPositiveButton("Replace",(d,w)->{fillReview(parsed);showStatus("Review account and parameters, then Save.");}).show());
+                reviewDialog.setOnDismissListener(d->reviewDialog=null);
+            }else{fillReview(parsed);showStatus("QR read. Check account and parameters, then Save.");}
             return;
         }
+        if(Base32.isAccountSecret(text))offerScannedSeed(text);
+        else showStatus("Unsupported OTP QR. Use TOTP, HOTP or Google transfer.");
+    }
 
-        OtpImportDialog.show(this, parsed, new Runnable() {
-            @Override public void run() { addAndFinish(parsed); }
+    private void showStatus(String message){statusLabel.setText(message);statusLabel.setVisibility(View.VISIBLE);Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void fillReview(TotpEntry e){
+        draft=e.copy();showManualForm();
+        ((EditText)findViewById(R.id.edit_name)).setText(e.name);
+        ((EditText)findViewById(R.id.edit_seed)).setText(e.seed);
+        updateParameters();findViewById(R.id.edit_name).requestFocus();
+    }
+    private void updateParameters(){parametersLabel.setText(draft.parameters());}
+    private void showParameters(){
+        android.widget.LinearLayout fields=new android.widget.LinearLayout(this);fields.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad=(int)(8*getResources().getDisplayMetrics().density);fields.setPadding(pad,pad,pad,pad);
+        String[] types={"TOTP","HOTP"},algs={"SHA1","SHA256","SHA512"};
+        android.widget.Spinner type=spinner(fields,"Type",types,draft.isHotp()?1:0),alg=spinner(fields,"Algorithm",algs,"SHA256".equals(draft.algorithm)?1:"SHA512".equals(draft.algorithm)?2:0),digits=spinner(fields,"Digits",new String[]{"6","7","8"},draft.digits-6);
+        TextView caption=new TextView(this);fields.addView(caption);
+        EditText value=new EditText(this);value.setSingleLine(true);value.setSaveEnabled(false);value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);fields.addView(value);
+        int[] last={type.getSelectedItemPosition()};caption.setText(last[0]==1?"Counter":"Period (seconds)");value.setText(last[0]==1?Long.toString(draft.counter):Integer.toString(draft.period));
+        type.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int n,long id){if(n!=last[0]){last[0]=n;caption.setText(n==1?"Counter":"Period (seconds)");value.setText(n==1?Long.toString(draft.counter):Integer.toString(draft.period));}}
         });
+        ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+        AlertDialog d=SoftKeys.wire(new AlertDialog.Builder(this).setTitle("OTP parameters").setView(scroll).setNegativeButton(R.string.btn_cancel,null).setPositiveButton("Done",null).show());type.requestFocus();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            TotpEntry next=draft.copy();next.type=type.getSelectedItemPosition()==1?"hotp":"totp";next.algorithm=algs[alg.getSelectedItemPosition()];next.digits=digits.getSelectedItemPosition()+6;
+            try{if(next.isHotp())next.counter=OtpAuthUri.unsigned(value.getText().toString());else next.period=OtpAuthUri.number(value.getText().toString(),86400);
+                if(!next.supportedParameters())throw new IllegalArgumentException();draft=next;updateParameters();d.dismiss();}
+            catch(Exception bad){value.setError("Invalid number");value.requestFocus();}
+        });
+    }
+    private android.widget.Spinner spinner(android.widget.LinearLayout fields,String label,String[] options,int selected){
+        TextView title=new TextView(this);title.setText(label);fields.addView(title);
+        android.widget.Spinner spin=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,options);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spin.setAdapter(adapter);spin.setSelection(Math.max(0,Math.min(options.length-1,selected)));spin.setBackgroundResource(R.drawable.btn_card);spin.setMinimumHeight(40);fields.addView(spin);return spin;
     }
 
     private void offerScannedSeed(String scanned) {
@@ -280,7 +339,7 @@ public class AddActivity extends ThemedActivity {
     }
 
     private void fillScannedSeed(String scanned) {
-        showManualForm();
+        draft=new TotpEntry();updateParameters();showManualForm();
         ((EditText) findViewById(R.id.edit_seed)).setText(scanned);
         findViewById(R.id.edit_name).requestFocus();
         Toast.makeText(this, R.string.add_raw_seed_review, Toast.LENGTH_LONG).show();
@@ -294,7 +353,7 @@ public class AddActivity extends ThemedActivity {
     private File takeCameraPhoto() {
         if (pendingPhotoUri != null) {
             try {
-                revokeUriPermission(pendingPhotoUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                revokeUriPermission(pendingPhotoUri, Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } catch (SecurityException ignored) {
                 // A disconnected camera/provider must not prevent local cleanup.
             } finally {
@@ -307,7 +366,8 @@ public class AddActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy() {
-        qrOwner = null;
+        qrOwner=null;if(reviewDialog!=null)reviewDialog.dismiss();
+        EditText seed=findViewById(R.id.edit_seed);if(seed!=null)seed.getText().clear();
         // Let an active task close its stream and remove its own cache file.
         qrWorker.shutdown();
         if (isFinishing()) clearCameraPhoto();
@@ -348,26 +408,30 @@ public class AddActivity extends ThemedActivity {
             Toast.makeText(this, "Enter a name", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!Base32.hasCompleteManualByte(seed)) {
+        if (!Base32.hasCompleteManualByte(seed) || !Base32.isAccountSecret(seed)) {
             seedField.requestFocus();
             Toast.makeText(this, "Invalid Base32 seed", Toast.LENGTH_SHORT).show();
             return;
         }
-        addAndFinish(new TotpEntry(name, seed));
+        if(!OtpAuthUri.safeLabel(name)){nameField.setError("Invalid account name");return;}
+        TotpEntry entry=draft.copy();entry.name=name;entry.seed=Base32.normalized(seed);addAndFinish(entry);
     }
 
     private void addAndFinish(TotpEntry e) {
         try {
-            List<TotpEntry> list = EntryStore.load(this);
-            list.add(e);
-            EntryStore.save(this, list);
-            Toast.makeText(this, "Added: " + e.name, Toast.LENGTH_SHORT).show();
+            if(editing!=null){if(!EntryStore.replaceIfUnchanged(this,editing,e)){showStatus("Account changed. Reopen it from the list.");return;}}
+            else if(EntryStore.appendReviewed(this,java.util.Collections.singletonList(e))==0){showStatus("This account is already present.");return;}
+            Toast.makeText(this,editing==null?"Account added":"Account updated",Toast.LENGTH_SHORT).show();
             finish();
         } catch (Exception ex) {
             Toast.makeText(this, "Could not save the account.", Toast.LENGTH_LONG).show();
         }
     }
 
+    @Override public void onBackPressed(){
+        if(manualForm.isShown()&&editing==null){manualForm.setVisibility(View.GONE);methodPanel.setVisibility(View.VISIBLE);SoftKeys.label(this,R.string.soft_back,R.string.soft_select,0);findViewById(R.id.card_manual).requestFocus();return;}
+        super.onBackPressed();
+    }
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
@@ -405,7 +469,7 @@ public class AddActivity extends ThemedActivity {
             return true;
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) savePress.reset();
-        if (leftPress.handle(event, hasWindowFocus() && !isFinishing(), this::finish)) return true;
+        if (leftPress.handle(event, hasWindowFocus() && !isFinishing(), this::onBackPressed)) return true;
         if (Dpad.stepScroll((ScrollView) findViewById(R.id.page_scroll), event)) return true;
         return super.dispatchKeyEvent(event);
     }

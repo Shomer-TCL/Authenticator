@@ -23,9 +23,14 @@ public final class QrDecoder {
         if (bmp == null) return null;
         int w = bmp.getWidth();
         int h = bmp.getHeight();
+        if(w<=0||h<=0||(long)w*h>5_000_000L)return null;
         int[] pixels = new int[w * h];
         bmp.getPixels(pixels, 0, w, 0, 0, w, h);
 
+        return decodePixels(w,h,pixels);
+    }
+    static String decodePixels(int w,int h,int[] pixels) {
+        if(w<=0||h<=0||(long)w*h>5_000_000L||pixels==null||pixels.length!=(long)w*h)return null;
         Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
         hints.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
         hints.put(DecodeHintType.POSSIBLE_FORMATS, EnumSet.of(BarcodeFormat.QR_CODE));
@@ -40,7 +45,12 @@ public final class QrDecoder {
             r = tryDecode(new BinaryBitmap(new GlobalHistogramBinarizer(src)), hints);
             if (r != null) return r;
         }
-        return null;
+        int[] rotated=new int[pixels.length];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)rotated[x*h+h-1-y]=pixels[y*w+x];
+        LuminanceSource other=new RGBLuminanceSource(h,w,rotated);
+        for(LuminanceSource src:new LuminanceSource[]{other,other.invert()}){
+            String decoded=tryDecode(new BinaryBitmap(new HybridBinarizer(src)),hints);if(decoded!=null)return decoded;
+        }return null;
     }
 
     private static String tryDecode(BinaryBitmap bb, Map<DecodeHintType, Object> hints) {

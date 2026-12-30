@@ -51,27 +51,21 @@ public class SharedFileProvider extends ContentProvider {
     }
 
     private File resolve(Uri uri) {
-        String path = uri.getPath();
-        if (path == null) return null;
-        if (path.startsWith("/ext/")) {
-            File root = getContext().getExternalFilesDir(null);
-            if (root == null) return null;
-            return new File(root, path.substring(5));
-        }
-        if (path.startsWith("/cache/")) {
-            return new File(getContext().getCacheDir(), path.substring(7));
-        }
-        return null;
+        try {
+            if(!AUTHORITY.equals(uri.getAuthority())||uri.getPathSegments().size()!=2||!"cache".equals(uri.getPathSegments().get(0)))return null;
+            String name=uri.getPathSegments().get(1);
+            if(!name.matches("auth-qr--?[0-9]+\\.jpg"))return null;
+            File root=getContext().getCacheDir().getCanonicalFile(),f=new File(root,name).getCanonicalFile();
+            return root.equals(f.getParentFile())?f:null;
+        }catch(java.io.IOException bad){return null;}
     }
-
     @Override public boolean onCreate() { return true; }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         File f = resolve(uri);
         if (f == null || !f.exists()) throw new FileNotFoundException(String.valueOf(uri));
-        int m = ParcelFileDescriptor.MODE_READ_ONLY;
-        if ("w".equals(mode) || "rw".equals(mode)) m = ParcelFileDescriptor.MODE_READ_WRITE;
+        int m;try{m=ParcelFileDescriptor.parseMode(mode);}catch(IllegalArgumentException bad){throw new FileNotFoundException("Unsupported mode");}
         return ParcelFileDescriptor.open(f, m);
     }
 

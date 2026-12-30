@@ -52,6 +52,11 @@
             android:orientation="vertical"
             android:padding="8dp">
 
+            <TextView android:id="@+id/add_status" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/text_primary"
+                android:textSize="12sp" android:visibility="gone" android:accessibilityLiveRegion="polite"/>
+            <LinearLayout android:id="@+id/add_methods" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -183,7 +188,7 @@
                 android:padding="9dp"
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/card_camera"
-                android:nextFocusDown="@+id/edit_name">
+                >
 
                 <TextView
                     android:layout_width="28dp"
@@ -225,6 +230,7 @@
                     android:focusable="false" />
             </LinearLayout>
 
+            </LinearLayout>
             <!-- Manual entry form (shown when card_manual tapped) -->
             <LinearLayout
                 android:id="@+id/manual_form"
@@ -248,7 +254,6 @@
                     android:imeOptions="actionNext"
                     android:layout_marginBottom="7dp"
                     style="@style/EditField"
-                    android:nextFocusUp="@+id/card_picture"
                     android:nextFocusDown="@+id/edit_seed" />
 
                 <EditText
@@ -263,7 +268,11 @@
                     android:layout_marginBottom="14dp"
                     style="@style/EditField"
                     android:nextFocusUp="@+id/edit_name"
-                    android:nextFocusDown="@+id/btn_save" />
+                    android:nextFocusDown="@+id/btn_parameters" />
+
+                <Button android:id="@+id/btn_parameters" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:minHeight="44dp" android:text="OTP parameters"
+                    android:nextFocusUp="@+id/edit_seed" android:nextFocusDown="@+id/btn_save" style="@style/BtnOutline" />
 
                 <Button
                     android:id="@+id/btn_save"
@@ -271,7 +280,7 @@
                     android:layout_height="44dp"
                     android:text="@string/btn_save"
                     style="@style/BtnPrimary"
-                    android:nextFocusUp="@+id/edit_seed" />
+                    android:nextFocusUp="@+id/btn_parameters" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>

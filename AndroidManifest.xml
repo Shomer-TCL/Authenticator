@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.shomer.authenticator"
-    android:versionCode="102"
-    android:versionName="0.1.2">
+    android:versionCode="103"
+    android:versionName="0.1.3">
 
     <uses-sdk
         android:minSdkVersion="23"
@@ -36,6 +36,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="otpauth" />
+                <data android:scheme="otpauth-migration" />
             </intent-filter>
         </activity>
 
@@ -45,6 +46,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".AddActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
