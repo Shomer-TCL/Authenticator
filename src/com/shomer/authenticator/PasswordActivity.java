@@ -197,9 +197,14 @@ public class PasswordActivity extends ThemedActivity {
         return super.dispatchKeyEvent(e);
     }
 
+    private boolean firstKeypadFocus = true;
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused && firstKeypadFocus) {
+            firstKeypadFocus = false;
+            SoftKeys.hideInitialKeyboard(this);
+        }
         if (!focused) {
             leftPress.clear();
             submitPress.reset();

@@ -45,6 +45,17 @@ public final class SoftKeys {
         set((TextView) a.findViewById(R.id.soft_right), right);
     }
 
+    /** Do not bring up the large touchscreen keyboard on cold keypad-editor entry.
+     * This is called once; a deliberate later tap can still summon the IME. */
+    public static void hideInitialKeyboard(Activity activity) {
+        android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager)
+                activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (ime != null) {
+            View decor = activity.getWindow().getDecorView();
+            ime.hideSoftInputFromWindow(decor.getWindowToken(), 0);
+        }
+    }
+
     /** Back is independently selectable as well as being a physical softkey. */
     public static void exposeBackLabel(Activity activity) {
         exposeAction(activity, R.id.soft_left, activity::finish);
@@ -218,7 +229,11 @@ public final class SoftKeys {
             window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.MATCH_PARENT);
             window.setGravity(Gravity.BOTTOM);
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            // A keypad editor may focus a field programmatically without
+            // summoning a touchscreen keyboard over this compact footer.
+            // Explicitly tapping a text field can still open the IME.
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
             // Arrows navigate explicitly between the actual footer actions.
             // Vertical search remains native so lists and custom fields can

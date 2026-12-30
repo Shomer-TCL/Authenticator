@@ -455,9 +455,14 @@ public class AddActivity extends ThemedActivity {
         if(manualForm.isShown()&&editing==null){manualForm.setVisibility(View.GONE);methodPanel.setVisibility(View.VISIBLE);SoftKeys.label(this,R.string.soft_back,R.string.soft_select,0);findViewById(R.id.soft_left).setNextFocusUpId(R.id.btn_import_file);findViewById(R.id.card_manual).requestFocus();return;}
         super.onBackPressed();
     }
+    private boolean firstKeypadFocus = true;
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused && firstKeypadFocus) {
+            firstKeypadFocus = false;
+            SoftKeys.hideInitialKeyboard(this);
+        }
         if (!focused) {
             leftPress.clear();
             savePress.reset();

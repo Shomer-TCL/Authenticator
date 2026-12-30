@@ -43,12 +43,12 @@
         <activity
             android:name=".PasswordActivity"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity
             android:name=".AddActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
         <activity android:name=".ScanActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
 
         <activity
